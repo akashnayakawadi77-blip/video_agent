@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Video Agent</title>
+    <link rel="icon" type="image/png" href="logo.png">
+    <link rel="stylesheet" href="style.css">
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div class="background-mesh"></div>
+    <div class="app-container">
+        <header class="app-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem;">
+            <div style="display: flex; align-items: center; gap: 1.5rem;">
+                <div class="logo" style="display: flex; align-items: center; gap: 12px;">
+                    <img src="logo.png" alt="AI Video Agent Logo" style="width: 42px; height: 42px; border-radius: 10px; object-fit: cover; box-shadow: 0 0 16px rgba(139,92,246,0.6);">
+                    <h1 style="font-size: 1.5rem;">AI Video Agent</h1>
+                </div>
+                <p class="subtitle" style="margin: 0; color: var(--text-muted);">100% Automated Professional Video Editor</p>
+            </div>
+            <div style="display: flex; align-items: center; gap: 0.5rem;">
+                <!-- Keyboard shortcut hint -->
+                <span id="shortcut-hint" style="font-size: 0.72rem; color: var(--text-muted); background: rgba(255,255,255,0.06); padding: 0.3rem 0.65rem; border-radius: 6px; border: 1px solid rgba(255,255,255,0.1);" title="Ctrl+Enter = Generate | Ctrl+U = Upload | Esc = Cancel">⌨️ Ctrl+Enter</span>
+                <!-- Dark/Light mode toggle -->
+                <button id="theme-toggle" title="Toggle dark/light mode" style="background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); color: white; padding: 0.5rem 0.75rem; border-radius: 8px; cursor: pointer; font-size: 1rem; transition: 0.2s;">🌙</button>
+                <!-- Settings button -->
+                <button id="settings-btn" title="Settings" style="background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); color: white; padding: 0.5rem 0.75rem; border-radius: 8px; cursor: pointer; font-size: 1rem; transition: 0.2s;">⚙️</button>
+                <!-- Refresh -->
+                <button onclick="window.location.reload()" style="background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); color: white; padding: 0.5rem 1rem; border-radius: 8px; cursor: pointer; transition: 0.2s; font-size: 0.9rem; display: flex; align-items: center; gap: 0.5rem;">
+                    🔄 Refresh
+                </button>
+            </div>
+        </header>
+
+        <!-- SETTINGS PANEL (hidden by default) -->
+        <div id="settings-panel" style="display:none; position:fixed; top:0; right:0; bottom:0; width:340px; background:#1a1025; border-left: 1px solid rgba(255,255,255,0.12); z-index:1000; overflow-y:auto; padding: 2rem 1.5rem; box-shadow: -8px 0 32px rgba(0,0,0,0.5);">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1.75rem;">
+                <h2 style="margin:0; font-size:1.25rem;">⚙️ Settings</h2>
+                <button id="settings-close" style="background:none;border:none;color:white;cursor:pointer;font-size:1.5rem;line-height:1;">✕</button>
+            </div>
+
+            <div style="display:flex;flex-direction:column;gap:1.5rem;">
+
+                <!-- Defaults section -->
+                <div style="background:rgba(255,255,255,0.04);border-radius:12px;padding:1.25rem;border:1px solid rgba(255,255,255,0.07);">
+                    <h4 style="margin:0 0 1rem;font-size:0.9rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.08em;">Defaults</h4>
+                    <div style="display:flex;flex-direction:column;gap:0.75rem;">
+                        <div>
+                            <label style="font-size:0.8rem;color:var(--text-muted);display:block;margin-bottom:4px;">Default Video Engine</label>
+                            <select id="settings-engine" style="width:100%;padding:0.5rem;border-radius:8px;border:1px solid rgba(255,255,255,0.15);background:rgba(0,0,0,0.5);color:white;font-size:0.85rem;outline:none;">
+                                <option value="runwayml">Runway Gen-3 (Cinematic)</option>
+                                <option value="kling">Kling AI</option>
+                                <option value="higgsfield">Higgsfield AI</option>
+                                <option value="magiclight">MagicLight</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label style="font-size:0.8rem;color:var(--text-muted);display:block;margin-bottom:4px;">Default Aspect Ratio</label>
+                            <select id="settings-ratio" style="width:100%;padding:0.5rem;border-radius:8px;border:1px solid rgba(255,255,255,0.15);background:rgba(0,0,0,0.5);color:white;font-size:0.85rem;outline:none;">
+                                <option value="16:9">16:9 Landscape (YouTube)</option>
+                                <option value="9:16">9:16 Portrait (TikTok/Reels)</option>
+                                <option value="1:1">1:1 Square (Instagram)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label style="font-size:0.8rem;color:var(--text-muted);display:block;margin-bottom:4px;">Max Concurrent Jobs</label>
+                            <select id="settings-concurrency" style="width:100%;padding:0.5rem;border-radius:8px;border:1px solid rgba(255,255,255,0.15);background:rgba(0,0,0,0.5);color:white;font-size:0.85rem;outline:none;">
+                                <option value="1">1 (Recommended - prevents overload)</option>
+                                <option value="2">2 (Parallel processing)</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Keyboard shortcuts section -->
+                <div style="background:rgba(255,255,255,0.04);border-radius:12px;padding:1.25rem;border:1px solid rgba(255,255,255,0.07);">
+                    <h4 style="margin:0 0 1rem;font-size:0.9rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.08em;">Keyboard Shortcuts</h4>
+                    <div style="display:flex;flex-direction:column;gap:0.5rem;">
+                        <div style="display:flex;justify-content:space-between;font-size:0.85rem;"><span>Generate Masterpiece</span><kbd style="background:rgba(255,255,255,0.1);padding:2px 8px;border-radius:5px;font-family:monospace;font-size:0.78rem;">Ctrl+Enter</kbd></div>
+                        <div style="display:flex;justify-content:space-between;font-size:0.85rem;"><span>Upload Files</span><kbd style="background:rgba(255,255,255,0.1);padding:2px 8px;border-radius:5px;font-family:monospace;font-size:0.78rem;">Ctrl+U</kbd></div>
+                        <div style="display:flex;justify-content:space-between;font-size:0.85rem;"><span>Cancel Current Job</span><kbd style="background:rgba(255,255,255,0.1);padding:2px 8px;border-radius:5px;font-family:monospace;font-size:0.78rem;">Esc</kbd></div>
+                        <div style="display:flex;justify-content:space-between;font-size:0.85rem;"><span>Close Settings</span><kbd style="background:rgba(255,255,255,0.1);padding:2px 8px;border-radius:5px;font-family:monospace;font-size:0.78rem;">Esc</kbd></div>
+                    </div>
+                </div>
+
+                <button id="settings-save" style="background:var(--primary);color:white;border:none;padding:0.75rem;border-radius:10px;cursor:pointer;font-size:0.95rem;font-weight:600;transition:0.2s;">
+                    💾 Save Settings
+                </button>
+            </div>
+        </div>
+        <!-- Settings backdrop -->
+        <div id="settings-backdrop" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.5);z-index:999;" id="settings-backdrop"></div>
+
+
+        <main class="main-content">
+            <div class="tabs-container" style="display: flex; gap: 1rem; margin-bottom: 2rem; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 1rem; flex-wrap: wrap;">
+                <button class="tab-btn active" id="tab-manual" style="background: none; border: none; color: white; font-size: 1.1rem; font-family: inherit; cursor: pointer; padding: 0.5rem 1rem; border-bottom: 2px solid var(--primary);">🛠️ Manual Timeline</button>
+                <button class="tab-btn" id="tab-director" style="background: none; border: none; color: white; font-size: 1.1rem; font-family: inherit; cursor: pointer; padding: 0.5rem 1rem; opacity: 0.6; transition: 0.3s;">🎬 AI Director Mode</button>
+                <button class="tab-btn" id="tab-scriptwriter" style="background: none; border: none; color: white; font-size: 1.1rem; font-family: inherit; cursor: pointer; padding: 0.5rem 1rem; opacity: 0.6; transition: 0.3s;">✍️ AI Script Writer</button>
+            </div>
+
+            <!-- MANUAL TIMELINE MODE -->
+            <div id="view-manual" class="view-section">
+                <div class="upload-section">
+                    <div class="drop-zone" id="drop-zone" onclick="document.getElementById('file-input').click()" style="cursor: pointer;">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="upload-icon">
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                            <polyline points="17 8 12 3 7 8"></polyline>
+                            <line x1="12" y1="3" x2="12" y2="15"></line>
+                        </svg>
+                        <p style="font-size: 1.2rem; margin-bottom: 0.5rem;">Drag & Drop your video clips or images here</p>
+                        <span class="sub-text" style="color: var(--text-muted);">or click to browse files</span>
+                        <input type="file" id="file-input" multiple accept="video/*,image/*" style="display: none;">
+                    </div>
+                </div>
+
+                <!-- 🧠 MASTER PROMPT — UNIFIED CONTROL -->
+                <div id="master-prompt-section" style="background: linear-gradient(135deg, rgba(255,46,147,0.08), rgba(255,138,0,0.06)); padding: 1.5rem; border-radius: 16px; border: 1px solid rgba(255,46,147,0.2); margin-top: 1.5rem; backdrop-filter: blur(12px);">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem; flex-wrap: wrap; gap: 0.5rem;">
+                        <h3 style="margin: 0;">🧠 Master Prompt — AI Auto-Configure</h3>
+                        <span style="font-size: 0.72rem; color: var(--text-muted); background: rgba(255,255,255,0.06); padding: 3px 10px; border-radius: 20px;">Voiceover + Music + Subtitles — all from one prompt</span>
+                    </div>
+                    <p style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 1rem; line-height: 1.5;">
+                        Write a detailed description of your video. Include character dialog in quotes, mention voice styles (deep male, cheerful female), music mood, subtitle color/position. The AI will auto-configure everything.
+                    </p>
+                    <textarea id="master-prompt-input" rows="6" placeholder="Example:&#10;Scene 1: A dark forest at dawn. Deep male narrator says &quot;In a land forgotten by time...&quot; — 7 seconds, slow zoom.&#10;Scene 2: A young woman appears. Soft female voice says &quot;She carried a secret no one could know.&quot; — 6 seconds.&#10;Scene 3: Battle erupts. Same male narrator says &quot;And then the storm came.&quot; — 5 seconds.&#10;&#10;Epic orchestral background music. Yellow subtitles at bottom."></textarea>
+                    <div style="display: flex; gap: 0.75rem; align-items: center; margin-top: 1rem; flex-wrap: wrap;">
+                        <button id="master-parse-btn" class="btn-primary" style="width: auto; padding: 0.7rem 2rem; background: linear-gradient(135deg, #FF2E93, #FF8A00);">
+                            🧠 Parse & Auto-Configure
+                        </button>
+                        <span id="master-parse-status" style="font-size: 0.82rem; color: var(--text-muted); display: none;"></span>
+                    </div>
+
+                    <!-- PARSED RESULTS PREVIEW -->
+                    <div id="master-parsed-preview" style="display: none; margin-top: 1.25rem; background: rgba(0,0,0,0.2); border-radius: 12px; padding: 1rem;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem;">
+                            <h4 style="margin: 0; font-size: 0.95rem;">📋 Parsed Configuration</h4>
+                            <button id="master-apply-btn" class="btn-primary" style="width: auto; padding: 0.45rem 1.2rem; font-size: 0.85rem;">✅ Apply to All Panels</button>
+                        </div>
+                        <div id="master-parsed-scenes" style="display: flex; flex-direction: column; gap: 0.5rem; max-height: 300px; overflow-y: auto;"></div>
+                        <div id="master-parsed-config" style="display: flex; gap: 1rem; flex-wrap: wrap; margin-top: 0.75rem; font-size: 0.82rem; color: var(--text-muted);"></div>
+                    </div>
+                </div>
+
+
+                <!-- IMAGE TO VIDEO SCENE GENERATOR -->
+
+                <div class="ai-generator-section" style="background: var(--card-bg); padding: 1.5rem; border-radius: 16px; border: 1px solid var(--border-color); margin-top: 1.5rem; backdrop-filter: blur(12px);">
+                    <h3 style="margin-bottom: 0.4rem;">🎬 Image-to-Video Scene Generator</h3>
+                    <p style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 1.25rem;">Upload a start &amp; end image with a motion prompt — the AI will animate between them.</p>
+
+                    <div style="display: grid; grid-template-columns: 1fr 1fr 2fr; gap: 1rem; align-items: start;">
+
+                        <!-- START IMAGE -->
+                        <div style="display: flex; flex-direction: column; gap: 0.5rem;">
+                            <label style="font-size: 0.78rem; color: var(--text-muted); font-weight: 500;">🟢 Start Image</label>
+                            <label for="ai-start-image" id="ai-start-label" style="cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 1rem 0.75rem; border: 2px dashed rgba(255,255,255,0.2); border-radius: 12px; background: rgba(0,0,0,0.3); min-height: 120px; transition: 0.2s; position: relative; overflow: hidden;" onmouseover="this.style.borderColor='var(--primary)'" onmouseout="this.style.borderColor='rgba(255,255,255,0.2)'">
+                                <img id="ai-start-preview" style="display:none; max-width:100%; max-height:100px; border-radius:6px; object-fit:cover;" alt="Start">
+                                <div id="ai-start-placeholder" style="display:flex;flex-direction:column;align-items:center;gap:4px;color:var(--text-muted);">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:28px;height:28px;"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+                                    <span style="font-size:0.78rem;">Click to upload</span>
+                                </div>
+                                <input type="file" id="ai-start-image" accept="image/*" style="display:none;">
+                            </label>
+                            <button id="ai-start-clear" style="display:none; background:none; border:1px solid rgba(239,68,68,0.4); color:#ef4444; border-radius:6px; padding:3px 8px; cursor:pointer; font-size:0.75rem;">✕ Clear</button>
+                        </div>
+
+                        <!-- END IMAGE -->
+                        <div style="display: flex; flex-direction: column; gap: 0.5rem;">
+                            <label style="font-size: 0.78rem; color: var(--text-muted); font-weight: 500;">🔴 End Image</label>
+                            <label for="ai-end-image" id="ai-end-label" style="cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 1rem 0.75rem; border: 2px dashed rgba(255,255,255,0.2); border-radius: 12px; background: rgba(0,0,0,0.3); min-height: 120px; transition: 0.2s; position: relative; overflow: hidden;" onmouseover="this.style.borderColor='var(--primary)'" onmouseout="this.style.borderColor='rgba(255,255,255,0.2)'">
+                                <img id="ai-end-preview" style="display:none; max-width:100%; max-height:100px; border-radius:6px; object-fit:cover;" alt="End">
+                                <div id="ai-end-placeholder" style="display:flex;flex-direction:column;align-items:center;gap:4px;color:var(--text-muted);">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:28px;height:28px;"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+                                    <span style="font-size:0.78rem;">Click to upload</span>
+                                </div>
+                                <input type="file" id="ai-end-image" accept="image/*" style="display:none;">
+                            </label>
+                            <button id="ai-end-clear" style="display:none; background:none; border:1px solid rgba(239,68,68,0.4); color:#ef4444; border-radius:6px; padding:3px 8px; cursor:pointer; font-size:0.75rem;">✕ Clear</button>
+                        </div>
+
+                        <!-- PROMPT + GENERATE -->
+                        <div style="display: flex; flex-direction: column; gap: 0.75rem;">
+                            <label style="font-size: 0.78rem; color: var(--text-muted); font-weight: 500;">✏️ Animation Prompt</label>
+                            <textarea id="ai-idea-input" rows="4" placeholder="Describe the animation motion and timing. e.g:&#10;Slow cinematic zoom in, camera drifts left, 5 seconds duration. Smooth transition from sunrise to golden hour."></textarea>
+                            <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
+                                <div style="display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 90px;">
+                                    <label style="font-size: 0.72rem; color: var(--text-muted);">⏱️ Duration (sec)</label>
+                                    <input type="number" id="ai-duration-input" min="2" max="30" value="5" style="padding: 0.4rem 0.6rem; border-radius: 8px; border: 1px solid rgba(255,255,255,0.2); background: rgba(0,0,0,0.5); color: white; font-size: 0.88rem; outline: none; font-family: inherit; width: 100%;">
+                                </div>
+                                <button id="ai-generate-btn" class="btn-primary" style="width: auto; padding: 0.6rem 1.5rem; align-self: flex-end; flex-shrink: 0;">
+                                    ▶ Generate Scene
+                                </button>
+                            </div>
+                            <p id="ai-gen-status" style="display:none; font-size: 0.78rem; color: var(--primary); margin: 0;">⏳ Generating scene clip...</p>
+                        </div>
+
+                    </div>
+                </div>
+
+
+                <div class="ai-voiceover-section" style="background: var(--card-bg); padding: 1.5rem; border-radius: 16px; border: 1px solid var(--border-color); margin-top: 1.5rem; backdrop-filter: blur(12px);">
+                    <h3 style="margin-bottom: 1rem;">Global Voiceover Settings</h3>
+                    <div style="display: flex; gap: 1rem; align-items: stretch;">
+                        <select id="global-voice-select" style="padding: 0.8rem; border-radius: 8px; border: 1px solid rgba(255,255,255,0.2); background: rgba(0,0,0,0.6); color: white; outline: none; font-size: 0.9rem;">
+                            <optgroup label="Male Voices">
+                                <option value="en-US-ChristopherNeural">Christopher (US, Professional)</option>
+                                <option value="en-US-GuyNeural">Guy (US, Energetic)</option>
+                                <option value="en-US-EricNeural">Eric (US, Deep)</option>
+                                <option value="en-US-RogerNeural">Roger (US, Confident)</option>
+                                <option value="en-US-SteffanNeural">Steffan (US, Expressive)</option>
+                                <option value="en-US-BrianNeural">Brian (US, Crisp)</option>
+                                <option value="en-US-AndrewNeural">Andrew (US, Warm)</option>
+                                <option value="en-GB-RyanNeural">Ryan (UK, Sophisticated)</option>
+                                <option value="en-GB-ThomasNeural">Thomas (UK, Calm)</option>
+                                <option value="en-AU-WilliamNeural">William (AU, Friendly)</option>
+                                <option value="en-CA-LiamNeural">Liam (CA, Clear)</option>
+                                <option value="en-IE-ConnorNeural">Connor (IE, Warm)</option>
+                            </optgroup>
+                            <optgroup label="Female Voices">
+                                <option value="en-US-JennyNeural">Jenny (US, Clear)</option>
+                                <option value="en-US-AriaNeural">Aria (US, Expressive)</option>
+                                <option value="en-US-AnaNeural">Ana (US, Cheerful)</option>
+                                <option value="en-US-MichelleNeural">Michelle (US, Professional)</option>
+                                <option value="en-GB-SoniaNeural">Sonia (UK, Bright)</option>
+                                <option value="en-GB-MiaNeural">Mia (UK, Elegant)</option>
+                                <option value="en-AU-NatashaNeural">Natasha (AU, Friendly)</option>
+                                <option value="en-CA-ClaraNeural">Clara (CA, Warm)</option>
+                                <option value="en-IE-EmilyNeural">Emily (IE, Sweet)</option>
+                            </optgroup>
+                        </select>
+                        <textarea id="ai-voice-test-input" rows="1" placeholder="Type a dialog here to test the voice..." style="flex-grow: 1; border-radius: 8px; padding: 0.8rem; border: 1px solid rgba(255,255,255,0.2); background: rgba(0,0,0,0.4); color: white;"></textarea>
+                        <button id="ai-voice-test-btn" class="btn-primary" style="width: auto; padding: 0 2rem; background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);">Test Voice</button>
+                    </div>
+                    <div id="ai-voice-player-container" style="display: none; margin-top: 1rem; align-items: center; gap: 1rem; background: rgba(0,0,0,0.3); padding: 0.5rem 1rem; border-radius: 8px;">
+                        <span style="font-size: 0.9rem; color: var(--text-muted);">Voice Preview:</span>
+                        <audio id="ai-voice-audio" controls style="flex-grow: 1; height: 36px;"></audio>
+                    </div>
+                </div>
+
+                <div class="ai-soundtrack-section" style="background: var(--card-bg); padding: 1.5rem; border-radius: 16px; border: 1px solid var(--border-color); margin-top: 1.5rem; backdrop-filter: blur(12px);">
+                    <h3 style="margin-bottom: 1rem;">🎵 Generate AI Soundtrack</h3>
+                    <div style="display: flex; gap: 1rem;">
+                        <textarea id="ai-music-prompt" rows="1" placeholder="Describe the background music (e.g., Epic cinematic orchestral, glass breaking sound, coin sounds)..." style="flex-grow: 1;"></textarea>
+                        <button id="ai-music-btn" class="btn-primary" style="width: auto; padding: 0 2rem; background: linear-gradient(135deg, #10b981 0%, #059669 100%);">Generate</button>
+                    </div>
+                    <div id="ai-music-player-container" style="display: none; margin-top: 1rem; flex-direction: column; gap: 0.75rem; background: rgba(0,0,0,0.3); padding: 0.75rem 1rem; border-radius: 8px;">
+                        <div style="display: flex; align-items: center; justify-content: space-between;">
+                            <span id="ai-music-track-info" style="font-size: 0.85rem; color: var(--primary); font-weight: 500;">Soundtrack Preview:</span>
+                            <button id="ai-music-clear" style="background: none; border: none; color: #ef4444; cursor: pointer; font-size: 1.5rem; line-height: 1;" title="Remove Soundtrack">&times;</button>
+                        </div>
+                        <audio id="ai-music-audio" controls style="width: 100%; height: 36px;"></audio>
+                        <!-- Music Volume Slider -->
+                        <div style="display: flex; align-items: center; gap: 0.75rem;">
+                            <label style="font-size: 0.78rem; color: var(--text-muted); white-space: nowrap;">🔊 Music Volume: <span id="music-vol-label">50%</span></label>
+                            <input type="range" id="music-volume-slider" min="0" max="100" value="50" step="5"
+                                style="flex:1; accent-color: var(--primary); cursor: pointer;"
+                                oninput="document.getElementById('music-vol-label').textContent = this.value + '%'">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- SUBTITLE STYLE PANEL -->
+                <div style="background: var(--card-bg); padding: 1.5rem; border-radius: 16px; border: 1px solid var(--border-color); margin-top: 1.5rem; backdrop-filter: blur(12px);">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+                        <h3 style="margin: 0;">💬 Subtitle Style</h3>
+                        <label style="display: flex; align-items: center; gap: 0.5rem; font-size: 0.85rem; color: var(--text-muted); cursor: pointer;">
+                            <input type="checkbox" id="subtitles-enabled" checked style="accent-color: var(--primary); width: 16px; height: 16px;">
+                            Subtitles On
+                        </label>
+                    </div>
+                    <div style="display: flex; gap: 1rem; flex-wrap: wrap; align-items: flex-end;">
+                        <div style="display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 120px;">
+                            <label style="font-size: 0.78rem; color: var(--text-muted);">Font Size</label>
+                            <select id="subtitle-size" style="padding: 0.5rem; border-radius: 8px; border: 1px solid rgba(255,255,255,0.2); background: rgba(0,0,0,0.5); color: white; font-size: 0.85rem; outline: none;">
+                                <option value="18">Small</option>
+                                <option value="24" selected>Medium</option>
+                                <option value="32">Large</option>
+                                <option value="40">Extra Large</option>
+                            </select>
+                        </div>
+                        <div style="display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 130px;">
+                            <label style="font-size: 0.78rem; color: var(--text-muted);">Position</label>
+                            <select id="subtitle-position" style="padding: 0.5rem; border-radius: 8px; border: 1px solid rgba(255,255,255,0.2); background: rgba(0,0,0,0.5); color: white; font-size: 0.85rem; outline: none;">
+                                <option value="bottom" selected>Bottom</option>
+                                <option value="center">Center</option>
+                                <option value="top">Top</option>
+                            </select>
+                        </div>
+                        <div style="display: flex; flex-direction: column; gap: 4px; min-width: 100px;">
+                            <label style="font-size: 0.78rem; color: var(--text-muted);">Text Color</label>
+                            <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                                <button class="sub-color-btn active" data-color="white" title="White" style="width:28px;height:28px;border-radius:50%;background:#fff;border:2px solid var(--primary);cursor:pointer;"></button>
+                                <button class="sub-color-btn" data-color="yellow" title="Yellow" style="width:28px;height:28px;border-radius:50%;background:#facc15;border:2px solid transparent;cursor:pointer;"></button>
+                                <button class="sub-color-btn" data-color="cyan" title="Cyan" style="width:28px;height:28px;border-radius:50%;background:#22d3ee;border:2px solid transparent;cursor:pointer;"></button>
+                                <button class="sub-color-btn" data-color="black" title="Black" style="width:28px;height:28px;border-radius:50%;background:#000;border:2px solid transparent;cursor:pointer;"></button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="files-list" id="files-list"></div>
+
+
+                <div class="actions" style="margin-top: 2rem;">
+                    <div style="display: flex; gap: 1rem; margin-bottom: 1rem;">
+                        <div style="flex: 1;">
+                            <label style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 0.5rem; display: block;">Video Engine</label>
+                            <select id="video-engine-select" style="width: 100%; padding: 0.8rem; border-radius: 8px; border: 1px solid rgba(255,255,255,0.2); background: rgba(0,0,0,0.6); color: white; outline: none; font-size: 0.9rem;">
+                                <option value="runwayml">Runway Gen-3 (Cinematic)</option>
+                                <option value="kling">Kling AI</option>
+                                <option value="higgsfield">Higgsfield AI</option>
+                                <option value="magiclight">MagicLight</option>
+                            </select>
+                        </div>
+                        <div style="flex: 1;">
+                            <label style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 0.5rem; display: block;">Aspect Ratio</label>
+                            <select id="aspect-ratio-select" style="width: 100%; padding: 0.8rem; border-radius: 8px; border: 1px solid rgba(255,255,255,0.2); background: rgba(0,0,0,0.6); color: white; outline: none; font-size: 0.9rem;">
+                                <option value="16:9">16:9 Landscape (YouTube)</option>
+                                <option value="9:16">9:16 Portrait (TikTok/Reels)</option>
+                                <option value="1:1">1:1 Square (Instagram)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <button class="btn-primary" id="process-btn" disabled>
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:20px;height:20px;">
+                            <polygon points="5 3 19 12 5 21 5 3"></polygon>
+                        </svg>
+                        Generate Masterpiece
+                    </button>
+                </div>
+            </div>
+
+            <!-- AI DIRECTOR MODE -->
+            <div id="view-director" class="view-section" style="display: none; flex-direction: column; gap: 1rem;">
+                <h2 style="margin-bottom: 0.5rem;">Auto-Pilot Director</h2>
+                <p style="color: var(--text-muted); margin-bottom: 1rem;">Paste your massive script or topic here. Gemini will break it down into scenes and queue them for automated long-form rendering.</p>
+                
+                <textarea id="director-script" rows="8" placeholder="Paste your 60-80 minute script, article, or topic here..." style="width: 100%; padding: 1rem; border-radius: 8px; border: 1px solid rgba(255,255,255,0.2); background: rgba(0,0,0,0.4); color: white; font-family: inherit; resize: vertical; margin-bottom: 1rem;"></textarea>
+                
+                <button id="director-analyze-btn" class="btn-primary" style="align-self: flex-start; padding: 0.8rem 2rem;">1. Analyze & Breakdown Script</button>
+
+                <div id="director-scenes-container" style="display: none; margin-top: 2rem;">
+                    <h3 style="margin-bottom: 1rem; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 0.5rem;">Drafted Scenes</h3>
+                    <div id="director-scenes-list" style="display: flex; flex-direction: column; gap: 1rem; max-height: 400px; overflow-y: auto; padding-right: 1rem; margin-bottom: 1rem;">
+                        <!-- Scenes injected here -->
+                    </div>
+                    <button id="director-render-btn" class="btn-primary" style="background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%); width: 100%;">2. Start Chunked Rendering</button>
+                </div>
+            </div>
+
+            <!-- Processing Status -->
+            <div id="progress-section" style="display: none; margin-top: 2rem; background: var(--card-bg); padding: 1.5rem; border-radius: 16px; border: 1px solid var(--border-color);">
+                
+                <!-- Queue waiting banner -->
+                <div id="queue-banner" style="display: none; background: linear-gradient(135deg, rgba(245,158,11,0.15), rgba(245,158,11,0.05)); border: 1px solid rgba(245,158,11,0.4); border-radius: 10px; padding: 0.85rem 1.2rem; margin-bottom: 1rem; align-items: center; gap: 0.75rem;">
+                    <span style="font-size: 1.3rem;">⏳</span>
+                    <div style="flex:1;">
+                        <div style="font-weight: 600; color: #f59e0b;" id="queue-position-text">Your job is queued</div>
+                        <div style="font-size: 0.82rem; color: var(--text-muted); margin-top: 2px;">Another job is currently running. Your job will start automatically when it finishes.</div>
+                    </div>
+                </div>
+
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;">
+                    <div>
+                        <span id="status-text" style="font-size: 0.95rem; font-weight: 500;">Uploading...</span>
+                        <div id="scene-detail" style="font-size: 0.78rem; color: var(--text-muted); margin-top: 3px;"></div>
+                    </div>
+                    <span id="percentage" style="color: var(--primary); font-weight: 600; font-size: 1rem;">0%</span>
+                </div>
+                <div id="progress-container">
+                    <div id="progress-bar"></div>
+                </div>
+                <button id="cancel-job-btn" style="margin-top: 1rem; background: rgba(239,68,68,0.15); border: 1px solid rgba(239,68,68,0.4); color: #ef4444; padding: 0.5rem 1.2rem; border-radius: 8px; cursor: pointer; font-size: 0.88rem; transition: 0.2s;" onmouseover="this.style.background='rgba(239,68,68,0.25)'" onmouseout="this.style.background='rgba(239,68,68,0.15)'">
+                    ✕ Cancel Job
+                </button>
+            </div>
+
+            <div id="result-container" style="display: none; margin-top: 2rem; text-align: center;">
+                <h3 style="margin-bottom: 1rem; color: var(--accent);">✅ Your Masterpiece is Ready!</h3>
+                <video id="result-video" controls style="max-width: 100%; border-radius: 12px; border: 1px solid rgba(255,255,255,0.2);"></video>
+                <div style="display: flex; gap: 1rem; justify-content: center; margin-top: 1rem; flex-wrap: wrap;">
+                    <a id="download-link" href="#" download class="btn-primary" style="display: inline-flex; align-items: center; gap: 0.5rem; width: auto;">⬇️ Download Video</a>
+                    <button onclick="document.getElementById('my-videos-section').scrollIntoView({behavior:'smooth'})" style="background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); color: white; padding: 0.75rem 1.5rem; border-radius: 12px; cursor: pointer; font-size: 1rem;">📁 My Videos</button>
+                </div>
+            </div>
+
+            <!-- MY VIDEOS HISTORY PANEL -->
+            <div id="my-videos-section" style="margin-top: 3rem; background: var(--card-bg); padding: 1.5rem; border-radius: 16px; border: 1px solid var(--border-color);">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem;">
+                    <h3 style="margin: 0;">📁 My Videos</h3>
+                    <button id="refresh-history-btn" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15); color: white; padding: 0.4rem 0.9rem; border-radius: 8px; cursor: pointer; font-size: 0.85rem;">🔄 Refresh</button>
+                </div>
+                <div id="history-list" style="display: flex; flex-direction: column; gap: 0.75rem;">
+                    <p style="color: var(--text-muted); font-size: 0.9rem;">Loading your videos...</p>
+                </div>
+            </div>
+
+            <!-- THUMBNAIL GENERATOR -->
+            <div style="margin-top: 2rem; background: var(--card-bg); padding: 1.5rem; border-radius: 16px; border: 1px solid var(--border-color); backdrop-filter: blur(12px);">
+                <h3 style="margin-bottom: 1rem;">🖼️ AI Thumbnail Generator</h3>
+                <div style="display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: flex-end;">
+                    <div style="flex:2; min-width: 180px;">
+                        <label style="font-size:0.78rem;color:var(--text-muted);display:block;margin-bottom:4px;">Video Title</label>
+                        <input type="text" id="thumb-title" placeholder="e.g. Top 10 AI Tools of 2025..." style="width:100%;padding:0.6rem;border-radius:8px;border:1px solid rgba(255,255,255,0.2);background:rgba(0,0,0,0.5);color:white;font-size:0.9rem;outline:none;font-family:inherit;">
+                    </div>
+                    <div style="flex:1; min-width: 130px;">
+                        <label style="font-size:0.78rem;color:var(--text-muted);display:block;margin-bottom:4px;">Style</label>
+                        <select id="thumb-style" style="width:100%;padding:0.6rem;border-radius:8px;border:1px solid rgba(255,255,255,0.2);background:rgba(0,0,0,0.5);color:white;font-size:0.85rem;outline:none;">
+                            <option value="youtube">YouTube</option>
+                            <option value="cinematic">Cinematic</option>
+                            <option value="minimal">Minimal</option>
+                            <option value="news">News</option>
+                        </select>
+                    </div>
+                    <button id="thumb-generate-btn" class="btn-primary" style="width:auto;padding:0.6rem 1.5rem;flex-shrink:0;">✨ Generate</button>
+                </div>
+                <div id="thumb-result" style="display:none; margin-top:1.25rem; background:rgba(0,0,0,0.2); border-radius:12px; padding:1rem; text-align:center;">
+                    <img id="thumb-img" style="max-width:100%;border-radius:8px;border:1px solid rgba(255,255,255,0.15);" alt="Generated thumbnail">
+                    <div style="margin-top:0.75rem;">
+                        <a id="thumb-download" download="thumbnail.jpg" class="btn-primary" style="display:inline-flex;align-items:center;gap:0.5rem;width:auto;padding:0.5rem 1.2rem;font-size:0.88rem;">⬇️ Download Thumbnail</a>
+                    </div>
+                </div>
+            </div>
+        </main>
+
+
+        <!-- AI SCRIPT WRITER VIEW (Tab 3) -->
+        <div id="view-scriptwriter" class="view-section" style="display: none; flex-direction: column; gap: 1.5rem;">
+
+            <!-- Topic + Options -->
+            <div style="background: var(--card-bg); padding: 1.5rem; border-radius: 16px; border: 1px solid var(--border-color); backdrop-filter: blur(12px);">
+                <h3 style="margin-bottom: 1.25rem;">✍️ AI Script Writer</h3>
+                <div style="display: flex; flex-direction: column; gap: 1rem;">
+                    <div>
+                        <label style="font-size: 0.82rem; color: var(--text-muted); display: block; margin-bottom: 6px;">What is your video about?</label>
+                        <textarea id="sw-topic" rows="3" placeholder="e.g. The history of ancient Rome, How to invest in stocks, Top 5 travel destinations in Europe..."></textarea>
+                    </div>
+                    <div style="display: flex; gap: 1rem; flex-wrap: wrap;">
+                        <div style="flex:1; min-width: 130px;">
+                            <label style="font-size: 0.78rem; color: var(--text-muted); display: block; margin-bottom: 4px;">🌍 Language</label>
+                            <select id="sw-language" style="width:100%; padding:0.5rem; border-radius:8px; border:1px solid rgba(255,255,255,0.2); background:rgba(0,0,0,0.5); color:white; font-size:0.85rem; outline:none;">
+                                <option value="English">English</option>
+                                <option value="Hindi">Hindi (हिंदी)</option>
+                                <option value="Spanish">Spanish (Español)</option>
+                                <option value="French">French (Français)</option>
+                                <option value="German">German (Deutsch)</option>
+                                <option value="Arabic">Arabic (العربية)</option>
+                                <option value="Portuguese">Portuguese (Português)</option>
+                                <option value="Japanese">Japanese (日本語)</option>
+                                <option value="Korean">Korean (한국어)</option>
+                                <option value="Chinese Simplified">Chinese (中文)</option>
+                            </select>
+                        </div>
+                        <div style="flex:1; min-width: 130px;">
+                            <label style="font-size: 0.78rem; color: var(--text-muted); display: block; margin-bottom: 4px;">🎭 Tone</label>
+                            <select id="sw-tone" style="width:100%; padding:0.5rem; border-radius:8px; border:1px solid rgba(255,255,255,0.2); background:rgba(0,0,0,0.5); color:white; font-size:0.85rem; outline:none;">
+                                <option value="Professional">Professional</option>
+                                <option value="Casual & Friendly">Casual &amp; Friendly</option>
+                                <option value="Dramatic & Cinematic">Dramatic &amp; Cinematic</option>
+                                <option value="Humorous">Humorous</option>
+                                <option value="Educational">Educational</option>
+                                <option value="Inspirational">Inspirational</option>
+                                <option value="News Reporter">News Reporter</option>
+                            </select>
+                        </div>
+                        <div style="flex:1; min-width: 130px;">
+                            <label style="font-size: 0.78rem; color: var(--text-muted); display: block; margin-bottom: 4px;">⏱️ Duration</label>
+                            <select id="sw-duration" style="width:100%; padding:0.5rem; border-radius:8px; border:1px solid rgba(255,255,255,0.2); background:rgba(0,0,0,0.5); color:white; font-size:0.85rem; outline:none;">
+                                <option value="30s">~30 seconds (3-4 scenes)</option>
+                                <option value="60s" selected>~1 minute (6-7 scenes)</option>
+                                <option value="2min">~2 minutes (12-14 scenes)</option>
+                                <option value="5min">~5 minutes (25-30 scenes)</option>
+                            </select>
+                        </div>
+                    </div>
+                    <button id="sw-generate-btn" class="btn-primary" style="width: auto; padding: 0.75rem 2.5rem; align-self: flex-start;">
+                        ✨ Write Script with AI
+                    </button>
+                </div>
+            </div>
+
+            <!-- Script Output -->
+            <div id="sw-output-section" style="display: none; background: var(--card-bg); padding: 1.5rem; border-radius: 16px; border: 1px solid var(--border-color); backdrop-filter: blur(12px);">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; gap: 0.75rem;">
+                    <h3 style="margin: 0;">📄 Generated Script</h3>
+                    <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+                        <button id="sw-copy-btn" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15); color: white; padding: 0.45rem 0.9rem; border-radius: 8px; cursor: pointer; font-size: 0.82rem;">📋 Copy</button>
+                        <button id="sw-send-director-btn" class="btn-primary" style="width:auto; padding: 0.45rem 1rem; font-size: 0.85rem;">🎬 Send to AI Director</button>
+                        <button id="sw-send-autopilot-btn" style="background: linear-gradient(135deg, #10b981, #059669); color: white; border: none; padding: 0.45rem 1rem; border-radius: 10px; cursor: pointer; font-size: 0.85rem; font-weight: 600;">🚀 Full Auto-Pilot</button>
+                    </div>
+                </div>
+                <div id="sw-scenes-list" style="display: flex; flex-direction: column; gap: 0.75rem;"></div>
+            </div>
+
+        </div>
+
+    </div>
+    <script src="app.js"></script>
+</body>
+</html>
+

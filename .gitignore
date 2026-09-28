@@ -1,0 +1,8 @@
+node_modules/
+output/
+uploads/
+temp/
+scratch/
+.env
+*.mp4
+*.log
