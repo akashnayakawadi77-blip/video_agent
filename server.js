@@ -1,3 +1,4 @@
+require('dotenv').config();
 const express = require('express');
 const multer = require('multer');
 const path = require('path');
@@ -162,7 +163,15 @@ const storage = multer.diskStorage({
     filename: (req, file, cb) => cb(null, `${Date.now()}-${file.originalname.replace(/\s+/g, '_')}`)
 });
 
-const upload = multer({ storage });
+const upload = multer({
+    storage,
+    limits: { fileSize: 500 * 1024 * 1024, files: 20 }, // 500MB per file, max 20 files
+    fileFilter: (req, file, cb) => {
+        const allowed = /^(image|video)\//;
+        if (allowed.test(file.mimetype)) cb(null, true);
+        else cb(new Error('Only image and video files are allowed'), false);
+    }
+});
 
 // ─── JOB QUEUE SYSTEM ─────────────────────────────────────────────────────────
 // Prevents freezing when multiple tasks are submitted at once.
@@ -494,7 +503,9 @@ app.post('/api/test-voice', async (req, res) => {
 app.post('/api/process', upload.array('videos'), async (req, res) => {
     try {
         const isAutoPilotReq = req.body.isAutoPilot === 'true';
-        if (!isAutoPilotReq && (!req.files || req.files.length === 0)) return res.status(400).json({ error: 'No files provided' });
+        // Allow processing if: files uploaded, OR autopilot, OR groups have voiceover scripts (master prompt)
+        const hasGroupScenes = (() => { try { const g = JSON.parse(req.body.groupMapping || '[]'); return g.length > 0 && g.some(s => s.script); } catch { return false; } })();
+        if (!isAutoPilotReq && !hasGroupScenes && (!req.files || req.files.length === 0)) return res.status(400).json({ error: 'No files provided' });
 
         const jobId = uuidv4();
         
@@ -588,7 +599,7 @@ app.get('/api/history', (req, res) => {
 
 app.delete('/api/history/:filename', (req, res) => {
     try {
-        const filename = req.params.filename;
+        const filename = path.basename(req.params.filename); // Sanitize: strip path traversal
         // Remove from history JSON
         const history = loadHistory().filter(v => v.filename !== filename);
         saveHistory(history);
@@ -982,6 +993,7 @@ async function processVideos(jobId, files, videoEngine, aspectRatio, voiceName, 
             // Generate TTS for the group
             let audioPath = null;
             let targetGroupDuration = null;
+            const userRequestedDuration = parseInt(group.duration) || 0; // User's explicit duration choice
             
             if (script) {
                 try {
@@ -999,40 +1011,108 @@ async function processVideos(jobId, files, videoEngine, aspectRatio, voiceName, 
                     
                     await tts.ttsPromise(cleanScript, audioPath);
                     
+                    // Get TTS audio duration
+                    let ttsDuration = 0;
                     await new Promise((resolve) => {
                         ffmpeg.ffprobe(audioPath, (err, metadata) => {
                             if (!err && metadata.format.duration) {
-                                targetGroupDuration = Math.ceil(metadata.format.duration) + 1;
+                                ttsDuration = Math.ceil(metadata.format.duration) + 1;
                             }
                             resolve();
                         });
                     });
+
+                    // DURATION ENFORCEMENT: User's duration is the hard cap
+                    if (userRequestedDuration > 0) {
+                        targetGroupDuration = userRequestedDuration;
+                        // If TTS audio is longer than user's requested duration, TRIM the audio
+                        if (ttsDuration > userRequestedDuration) {
+                            console.log(`[Duration] TTS is ${ttsDuration}s but user wants ${userRequestedDuration}s — trimming audio`);
+                            const trimmedAudioPath = path.join(tempDir, `tts_trimmed_${jobId}_g${g}.mp3`);
+                            await new Promise((resolve, reject) => {
+                                ffmpeg(audioPath)
+                                    .setDuration(userRequestedDuration - 0.5) // Leave 0.5s buffer
+                                    .audioCodec('copy')
+                                    .save(trimmedAudioPath)
+                                    .on('end', resolve)
+                                    .on('error', reject);
+                            });
+                            audioPath = trimmedAudioPath;
+                        }
+                    } else {
+                        // No user duration set — use TTS duration as guide
+                        targetGroupDuration = ttsDuration || null;
+                    }
                 } catch (err) {
                     console.error('TTS Failed', err);
                 }
+            }
+
+            // If user set duration but no TTS, use their duration
+            if (!targetGroupDuration && userRequestedDuration > 0) {
+                targetGroupDuration = userRequestedDuration;
             }
             
             const groupNormFiles = [];
             
             if (isAutoPilot || group.fileIndices.length === 0) {
                 const normPath = path.join(tempDir, `norm_${jobId}_g${g}_auto.mp4`);
-                const clipDuration = targetGroupDuration || 5;
+                const clipDuration = userRequestedDuration || targetGroupDuration || 5;
                 
-                update(10 + Math.round((g / groups.length) * 40), `Generating Auto-Pilot AI Visuals for Scene ${g + 1}...`);
+                update(10 + Math.round((g / groups.length) * 40), `Generating AI Visuals for Scene ${g + 1}...`);
                 
-                await new Promise((resolve, reject) => {
-                    ffmpeg()
-                        .input(`color=c=0x111111:s=${targetW}x${targetH}:d=${clipDuration}`)
-                        .inputFormat('lavfi')
-                        .videoFilters([
-                            `noise=alls=20:allf=t+u`,
-                            `vignette=PI/4`
-                        ])
-                        .videoCodec('libx264')
-                        .fps(30)
-                        .outputOptions(['-pix_fmt', 'yuv420p', '-an'])
-                        .save(normPath).on('end', resolve).on('error', reject);
-                });
+                // Try to generate an AI image from the visual prompt using Pollinations
+                let aiImagePath = null;
+                const visualPromptText = prompt || group.prompt || 'cinematic landscape';
+                try {
+                    const imgUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(visualPromptText)}?width=${targetW}&height=${targetH}&nologo=true`;
+                    const imgRes = await fetch(imgUrl);
+                    if (imgRes.ok) {
+                        aiImagePath = path.join(tempDir, `ai_img_${jobId}_g${g}.jpg`);
+                        const imgBuffer = Buffer.from(await imgRes.arrayBuffer());
+                        fs.writeFileSync(aiImagePath, imgBuffer);
+                        console.log(`[AutoPilot] Generated AI image for scene ${g + 1}: ${visualPromptText.substring(0, 60)}...`);
+                    }
+                } catch (imgErr) {
+                    console.warn(`[AutoPilot] AI image generation failed for scene ${g + 1}:`, imgErr.message);
+                }
+
+                if (aiImagePath && fs.existsSync(aiImagePath)) {
+                    // Use the AI-generated image with Ken Burns animation
+                    const durationFrames = clipDuration * 30;
+                    const motionFilter = `zoompan=z='min(zoom+0.0015,1.5)':d=${durationFrames}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=${targetW}x${targetH}`;
+                    await new Promise((resolve, reject) => {
+                        ffmpeg(aiImagePath)
+                            .inputOptions(['-loop 1'])
+                            .duration(clipDuration)
+                            .videoFilters([
+                                `scale=3840:-1`,
+                                motionFilter,
+                                `eq=contrast=1.1:brightness=-0.01:saturation=1.05`,
+                                scaleFilter
+                            ])
+                            .videoCodec('libx264')
+                            .fps(30)
+                            .outputOptions(['-pix_fmt', 'yuv420p', '-an'])
+                            .save(normPath).on('end', resolve).on('error', reject);
+                    });
+                } else {
+                    // Fallback: dark placeholder with text overlay
+                    const safeTitle = (group.prompt || 'Scene').replace(/'/g, "\\'").substring(0, 40);
+                    await new Promise((resolve, reject) => {
+                        ffmpeg()
+                            .input(`color=c=0x1a1a2e:s=${targetW}x${targetH}:d=${clipDuration}`)
+                            .inputFormat('lavfi')
+                            .videoFilters([
+                                `drawtext=text='${safeTitle}':fontsize=36:fontcolor=white:x=(w-text_w)/2:y=(h-text_h)/2:alpha=0.5`,
+                                `vignette=PI/4`
+                            ])
+                            .videoCodec('libx264')
+                            .fps(30)
+                            .outputOptions(['-pix_fmt', 'yuv420p', '-an'])
+                            .save(normPath).on('end', resolve).on('error', reject);
+                    });
+                }
                 groupNormFiles.push(normPath);
             } else {
                 for (let fi = 0; fi < group.fileIndices.length; fi++) {
@@ -1043,26 +1123,43 @@ async function processVideos(jobId, files, videoEngine, aspectRatio, voiceName, 
                     const isImage = type.startsWith('image/') || name.endsWith('.jpg') || name.endsWith('.jpeg') || name.endsWith('.png');
                     const normPath = path.join(tempDir, `norm_${jobId}_g${g}_f${i}.mp4`);
                     
-                    let clipDuration = 5; // Default for images
+                    let clipDuration = userRequestedDuration || targetGroupDuration || 5; // User's duration takes priority
                     
                     if (isImage) {
                         async function runCinematicFallback() {
-                            update(10 + Math.round((g / groups.length) * 40), `Cinematic Fallback for image ${i + 1}...`, currentWarnings);
+                            update(10 + Math.round((g / groups.length) * 40), `Cinematic animation for image ${i + 1} (${clipDuration}s)...`, currentWarnings);
                             const durationFrames = clipDuration * 30;
-                            let selectedMotion = `zoompan=z='min(zoom+0.0015,1.5)':d=${durationFrames}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=${targetW}x${targetH}`;
-                            if (cameraMotion === 'pan_left') selectedMotion = `zoompan=z='1.15':d=${durationFrames}:x='if(eq(on,1),iw,x-1)':y='ih/2-(ih/zoom/2)':s=${targetW}x${targetH}`;
-                            else if (cameraMotion === 'pan_right') selectedMotion = `zoompan=z='1.15':d=${durationFrames}:x='if(eq(on,1),0,x+1)':y='ih/2-(ih/zoom/2)':s=${targetW}x${targetH}`;
-                            else if (cameraMotion === 'pan_up') selectedMotion = `zoompan=z='1.15':d=${durationFrames}:x='iw/2-(iw/zoom/2)':y='if(eq(on,1),ih,y-1)':s=${targetW}x${targetH}`;
-                            else if (cameraMotion === 'pan_down') selectedMotion = `zoompan=z='1.15':d=${durationFrames}:x='iw/2-(iw/zoom/2)':y='if(eq(on,1),0,y+1)':s=${targetW}x${targetH}`;
-                            else if (cameraMotion === 'zoom_out') selectedMotion = `zoompan=z='max(1.5-0.0015*on,1)':d=${durationFrames}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=${targetW}x${targetH}`;
-                            else if (cameraMotion === 'zoom_in') selectedMotion = `zoompan=z='min(zoom+0.0015,1.5)':d=${durationFrames}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=${targetW}x${targetH}`;
+                            
+                            // Multi-motion zoompan: chain zoom + pan to fill full duration with visible motion
+                            // Speed is calculated based on duration so the animation always fills exactly
+                            const zoomSpeed = Math.max(0.0008, 0.004 / Math.max(clipDuration, 1)); // Slower zoom for longer clips
+                            const panSpeed = Math.max(0.3, 150 / Math.max(durationFrames, 1)); // Slower pan for longer clips
+                            // Build motion filter based on cameraMotion type
+                            // All zoompan speeds scale with duration so motion fills the entire clip
+                            let selectedMotion;
+                            if (cameraMotion === 'pan_left') {
+                                selectedMotion = `zoompan=z='1.15':d=${durationFrames}:x='iw*0.15*(1-on/${durationFrames})':y='ih/2-(ih/zoom/2)':s=${targetW}x${targetH}`;
+                            } else if (cameraMotion === 'pan_right') {
+                                selectedMotion = `zoompan=z='1.15':d=${durationFrames}:x='iw*0.15*on/${durationFrames}':y='ih/2-(ih/zoom/2)':s=${targetW}x${targetH}`;
+                            } else if (cameraMotion === 'pan_up') {
+                                selectedMotion = `zoompan=z='1.15':d=${durationFrames}:x='iw/2-(iw/zoom/2)':y='ih*0.15*(1-on/${durationFrames})':s=${targetW}x${targetH}`;
+                            } else if (cameraMotion === 'pan_down') {
+                                selectedMotion = `zoompan=z='1.15':d=${durationFrames}:x='iw/2-(iw/zoom/2)':y='ih*0.15*on/${durationFrames}':s=${targetW}x${targetH}`;
+                            } else if (cameraMotion === 'zoom_out') {
+                                selectedMotion = `zoompan=z='if(lte(zoom,1.0),1.5,max(1.0,zoom-${zoomSpeed}))':d=${durationFrames}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=${targetW}x${targetH}`;
+                            } else if (cameraMotion === 'zoom_in') {
+                                selectedMotion = `zoompan=z='min(zoom+${zoomSpeed},1.5)':d=${durationFrames}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=${targetW}x${targetH}`;
+                            } else {
+                                // DEFAULT: Combined zoom + diagonal drift — keeps image alive for any duration
+                                // Slowly zooms in while drifting diagonally, creating cinematic parallax feel
+                                selectedMotion = `zoompan=z='min(zoom+${zoomSpeed},1.5)':d=${durationFrames}:x='iw*0.1*on/${durationFrames}':y='ih*0.05*on/${durationFrames}':s=${targetW}x${targetH}`;
+                            }
 
                             const filters = [
-                                "scale=8000:-1",
+                                "scale=3840:-1",
                                 selectedMotion,
-                                "eq=contrast=1.15:brightness=-0.02:saturation=1.1",
-                                "vignette=PI/4",
-                                "noise=alls=20:allf=t+u",
+                                "eq=contrast=1.12:brightness=-0.01:saturation=1.08",
+                                "vignette=PI/5",
                                 scaleFilter
                             ];
 
@@ -1217,6 +1314,23 @@ async function processVideos(jobId, files, videoEngine, aspectRatio, voiceName, 
                 const retimedPath = path.join(tempDir, `retimed_${jobId}_g${g}.mp4`);
                 await retimeVideo(groupConcatPath, retimedPath, targetGroupDuration);
                 finalVideoPath = retimedPath;
+            }
+
+            // ── Apply speed control if set (setpts filter) ─────────────
+            const groupSpeed = parseFloat(group.speed) || 1.0;
+            if (groupSpeed !== 1.0) {
+                const speedPath = path.join(tempDir, `speed_${jobId}_g${g}.mp4`);
+                const ptsFactor = (1 / groupSpeed).toFixed(4);
+                update(50 + Math.round((g / groups.length) * 20), `Applying ${groupSpeed}x speed to Scene ${g + 1}...`);
+                await new Promise((resolve, reject) => {
+                    ffmpeg(finalVideoPath)
+                        .videoFilters([`setpts=${ptsFactor}*PTS`])
+                        .videoCodec('libx264')
+                        .fps(30)
+                        .outputOptions(['-pix_fmt', 'yuv420p', '-an'])
+                        .save(speedPath).on('end', resolve).on('error', reject);
+                });
+                finalVideoPath = speedPath;
             }
             
             const lowerP = (prompt || '').toLowerCase();

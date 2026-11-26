@@ -300,7 +300,12 @@
                     </div>
                 </div>
 
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-top:1.5rem; margin-bottom:0.5rem;">
+                    <h4 id="scenes-header" style="margin:0; font-size:0.95rem; display:none;">📋 Timeline Scenes</h4>
+                    <button id="clear-all-scenes-btn" style="display:none; background:none; border:1px solid rgba(239,68,68,0.3); color:#ef4444; padding:4px 12px; border-radius:6px; cursor:pointer; font-size:0.78rem;">🗑️ Clear All</button>
+                </div>
                 <div class="files-list" id="files-list"></div>
+
 
 
                 <div class="actions" style="margin-top: 2rem;">
@@ -308,10 +313,8 @@
                         <div style="flex: 1;">
                             <label style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 0.5rem; display: block;">Video Engine</label>
                             <select id="video-engine-select" style="width: 100%; padding: 0.8rem; border-radius: 8px; border: 1px solid rgba(255,255,255,0.2); background: rgba(0,0,0,0.6); color: white; outline: none; font-size: 0.9rem;">
-                                <option value="runwayml">Runway Gen-3 (Cinematic)</option>
-                                <option value="kling">Kling AI</option>
-                                <option value="higgsfield">Higgsfield AI</option>
-                                <option value="magiclight">MagicLight</option>
+                                <option value="cinematic" selected>🎬 Cinematic (Local — Free, Fast)</option>
+                                <option value="runwayml">🤖 Runway Gen-3 (AI Cloud — Premium)</option>
                             </select>
                         </div>
                         <div style="flex: 1;">

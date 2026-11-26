@@ -223,33 +223,47 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // Send to AI Director tab — populate the idea input and switch tab
+    // Send to AI Director tab — populate the DIRECTOR script input and switch tab
     if (swSendDirectorBtn) {
         swSendDirectorBtn.addEventListener('click', () => {
-            const aiIdeaInputEl = document.getElementById('ai-idea-input');
-            if (aiIdeaInputEl && swScenes.length > 0) {
-                // Build a combined prompt from all scenes
-                const combined = swScenes.map(s => s.voiceoverScript).join(' ');
-                aiIdeaInputEl.value = combined;
+            const directorScript = document.getElementById('director-script');
+            if (directorScript && swScenes.length > 0) {
+                // Build a combined scene-by-scene script for the Director
+                const combined = swScenes.map((s, i) => `Scene ${i+1}: ${s.voiceoverScript}\nVisuals: ${s.visualPrompt}`).join('\n\n');
+                directorScript.value = combined;
             }
             setActiveTab(tabDirector, viewDirector);
         });
     }
 
-    // Full Auto-Pilot — send script directly to AI Director and click generate
+    // Full Auto-Pilot — create scene groups directly and trigger processing
     if (swSendAutopilotBtn) {
-        swSendAutopilotBtn.addEventListener('click', () => {
-            const aiIdeaInputEl = document.getElementById('ai-idea-input');
-            if (aiIdeaInputEl && swScenes.length > 0) {
-                const combined = swScenes.map(s => s.voiceoverScript).join(' ');
-                aiIdeaInputEl.value = combined;
-            }
-            setActiveTab(tabDirector, viewDirector);
-            // Auto-click the AI Director generate button after a short delay
+        swSendAutopilotBtn.addEventListener('click', async () => {
+            if (swScenes.length === 0) { alert('Please generate a script first.'); return; }
+
+            // Build scene groups from Script Writer output
+            swScenes.forEach((scene, i) => {
+                selectedGroups.push({
+                    id: 'group_autopilot_' + Date.now() + '_' + i,
+                    files: [],
+                    prompt: scene.visualPrompt || '',
+                    script: scene.voiceoverScript || '',
+                    voiceName: '',
+                    speed: 1.0,
+                    duration: 7
+                });
+            });
+
+            // Switch to Manual tab to show progress
+            setActiveTab(tabManual, null);
+            if (viewManual) viewManual.style.display = 'block';
+            renderFilesList();
+            updateProcessButton();
+
+            // Auto-trigger the process button after a short delay
             setTimeout(() => {
-                const aiGenBtn = document.getElementById('ai-generate-btn');
-                if (aiGenBtn) aiGenBtn.click();
-            }, 300);
+                if (processBtn && !processBtn.disabled) processBtn.click();
+            }, 500);
         });
     }
 
@@ -481,6 +495,23 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function updateProcessButton() {
         processBtn.disabled = selectedGroups.length === 0;
+        // Show/hide scenes header and clear all button
+        const scenesHeader = document.getElementById('scenes-header');
+        const clearAllBtn = document.getElementById('clear-all-scenes-btn');
+        if (scenesHeader) scenesHeader.style.display = selectedGroups.length > 0 ? 'block' : 'none';
+        if (clearAllBtn) clearAllBtn.style.display = selectedGroups.length > 0 ? 'block' : 'none';
+    }
+
+    // Wire "Clear All" button
+    const clearAllScenesBtn = document.getElementById('clear-all-scenes-btn');
+    if (clearAllScenesBtn) {
+        clearAllScenesBtn.addEventListener('click', () => {
+            if (selectedGroups.length === 0) return;
+            if (!confirm(`Remove all ${selectedGroups.length} scenes?`)) return;
+            selectedGroups.length = 0;
+            renderFilesList();
+            updateProcessButton();
+        });
     }
 
     // ── Subtitle color picker ──────────────────────────────────────────────
@@ -1003,29 +1034,32 @@ document.addEventListener('DOMContentLoaded', () => {
                     </div>
                     <div style="display:flex; gap:0.5rem; flex-shrink:0;">
                         <a href="${v.videoUrl}" download style="background: var(--primary); color: white; border: none; padding: 0.4rem 0.8rem; border-radius: 7px; cursor: pointer; text-decoration: none; font-size: 0.82rem;">⬇️ Download</a>
-                        <button onclick="deleteVideo('${v.filename}', this)" style="background: rgba(239,68,68,0.15); border: 1px solid rgba(239,68,68,0.3); color: #ef4444; padding: 0.4rem 0.7rem; border-radius: 7px; cursor: pointer; font-size: 0.82rem;">🗑️</button>
+                        <button class="delete-video-btn" data-filename="${v.filename.replace(/"/g, '&quot;').replace(/'/g, '&#39;')}" style="background: rgba(239,68,68,0.15); border: 1px solid rgba(239,68,68,0.3); color: #ef4444; padding: 0.4rem 0.7rem; border-radius: 7px; cursor: pointer; font-size: 0.82rem;">🗑️</button>
                     </div>
                 </div>`;
             }).join('');
         } catch (e) {
             historyList.innerHTML = `<p style="color: #ef4444; font-size: 0.85rem;">Failed to load history: ${e.message}</p>`;
         }
-    }
 
-    // Global delete function called from history item buttons
-    window.deleteVideo = async (filename, btn) => {
-        if (!confirm(`Delete "${filename}"? This cannot be undone.`)) return;
-        btn.textContent = '...';
-        btn.disabled = true;
-        try {
-            await fetch(`/api/history/${filename}`, { method: 'DELETE' });
-            loadHistory();
-        } catch (e) {
-            alert('Delete failed: ' + e.message);
-            btn.textContent = '🗑️';
-            btn.disabled = false;
-        }
-    };
+        // Wire delete buttons via event delegation (avoids XSS from inline onclick)
+        historyList.querySelectorAll('.delete-video-btn').forEach(btn => {
+            btn.addEventListener('click', async () => {
+                const filename = btn.dataset.filename;
+                if (!confirm(`Delete "${filename}"? This cannot be undone.`)) return;
+                btn.textContent = '...';
+                btn.disabled = true;
+                try {
+                    await fetch(`/api/history/${encodeURIComponent(filename)}`, { method: 'DELETE' });
+                    loadHistory();
+                } catch (e) {
+                    alert('Delete failed: ' + e.message);
+                    btn.textContent = '🗑️';
+                    btn.disabled = false;
+                }
+            });
+        });
+    }
 
     if (refreshHistoryBtn) refreshHistoryBtn.addEventListener('click', loadHistory);
     loadHistory(); // Load on page start
@@ -1099,6 +1133,18 @@ document.addEventListener('DOMContentLoaded', () => {
         formData.append('videoEngine', videoEngineSelect.value);
         formData.append('aspectRatio', aspectRatioSelect.value);
         formData.append('voiceName', globalVoiceSelect.value);
+
+        // Include subtitle and music settings (same as Manual tab)
+        const subtitlesEnabled = document.getElementById('subtitles-enabled');
+        const subtitleSize = document.getElementById('subtitle-size');
+        const subtitlePosition = document.getElementById('subtitle-position');
+        const musicVolumeSlider = document.getElementById('music-volume-slider');
+        formData.append('subtitlesEnabled', subtitlesEnabled ? subtitlesEnabled.checked : true);
+        formData.append('subtitleSize', subtitleSize ? subtitleSize.value : '24');
+        formData.append('subtitlePosition', subtitlePosition ? subtitlePosition.value : 'bottom');
+        formData.append('subtitleColor', selectedSubtitleColor || 'white');
+        formData.append('musicVolume', musicVolumeSlider ? (musicVolumeSlider.value / 100).toFixed(2) : '0.5');
+
         if (currentMusicUrl) {
             formData.append('backgroundMusicUrl', currentMusicUrl);
         }
