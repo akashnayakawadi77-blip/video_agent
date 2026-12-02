@@ -1214,5 +1214,106 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    // ─── ANDROID MOBILE BRIDGE ─────────────────────────────────────────────────
+    // Detects when running inside the Android WebView and adds native features
+    (function initMobileBridge() {
+        const isAndroid = typeof AndroidBridge !== 'undefined';
+        if (!isAndroid) return;
+        
+        console.log('[Mobile] Android bridge detected, enabling mobile features');
+        
+        // 1. Add "Save to Device" and "Share" buttons when video is ready
+        const resultContainer = document.getElementById('result-container');
+        if (resultContainer && !document.getElementById('mobile-actions')) {
+            const mobileActions = document.createElement('div');
+            mobileActions.id = 'mobile-actions';
+            mobileActions.style.cssText = 'display:flex; gap:0.5rem; margin-top:0.75rem; flex-wrap:wrap;';
+            mobileActions.innerHTML = `
+                <button id="mobile-save-btn" onclick="mobileSaveVideo()" style="flex:1; min-width:140px; padding:0.75rem 1rem; border-radius:8px; border:none; background:linear-gradient(135deg,#8B5CF6,#6366F1); color:white; font-size:0.9rem; cursor:pointer; font-weight:500;">
+                    📥 Save to Device
+                </button>
+                <button id="mobile-share-btn" onclick="mobileShareVideo()" style="flex:1; min-width:140px; padding:0.75rem 1rem; border-radius:8px; border:none; background:linear-gradient(135deg,#3B82F6,#2563EB); color:white; font-size:0.9rem; cursor:pointer; font-weight:500;">
+                    📤 Share
+                </button>
+            `;
+            resultContainer.appendChild(mobileActions);
+        }
+        
+        // 2. Override download links to use native Android download
+        document.addEventListener('click', function(e) {
+            const link = e.target.closest('a[download]');
+            if (link && link.href) {
+                e.preventDefault();
+                const url = new URL(link.href, window.location.origin);
+                AndroidBridge.downloadVideo(url.pathname);
+                AndroidBridge.showToast('📥 Saving to Movies/AIVideoAgent/');
+                AndroidBridge.vibrate(50);
+            }
+        }, true);
+        
+        // 3. Notify Android about processing status changes for foreground service
+        const origFetch = window.fetch;
+        window.fetch = async function(...args) {
+            const response = await origFetch.apply(this, args);
+            // Clone response to read body without consuming it
+            try {
+                const url = typeof args[0] === 'string' ? args[0] : args[0]?.url;
+                if (url && url.includes('/api/process') && args[1]?.method === 'POST') {
+                    AndroidBridge.showToast('🎬 Video generation started');
+                }
+            } catch(e) { /* ignore */ }
+            return response;
+        };
+        
+        // 4. Add server config button in settings for mobile users
+        const settingsPanel = document.getElementById('settings-panel');
+        if (settingsPanel) {
+            const serverSection = document.createElement('div');
+            serverSection.style.cssText = 'background:rgba(255,255,255,0.04);border-radius:12px;padding:1.25rem;border:1px solid rgba(255,255,255,0.07);margin-top:1rem;';
+            serverSection.innerHTML = `
+                <h4 style="margin:0 0 0.75rem;font-size:0.9rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.08em;">📱 Mobile</h4>
+                <div style="display:flex;flex-direction:column;gap:0.5rem;">
+                    <label style="font-size:0.8rem;color:var(--text-muted);">Server URL</label>
+                    <input id="mobile-server-url" type="url" value="${window.location.origin}" placeholder="http://your-server:8085" 
+                        style="width:100%;padding:0.5rem;border-radius:8px;border:1px solid rgba(255,255,255,0.15);background:rgba(0,0,0,0.5);color:white;font-size:0.85rem;outline:none;box-sizing:border-box;">
+                    <button onclick="updateMobileServer()" style="padding:0.5rem;border-radius:8px;border:none;background:#8B5CF6;color:white;cursor:pointer;font-size:0.85rem;">Update Server</button>
+                    <p style="font-size:0.7rem;color:var(--text-muted);margin:0;">App v${AndroidBridge.getAppVersion()} • ${AndroidBridge.getDeviceInfo ? JSON.parse(AndroidBridge.getDeviceInfo()).model : 'Android'}</p>
+                </div>
+            `;
+            settingsPanel.querySelector('div[style*="flex-direction:column"]')?.appendChild(serverSection);
+        }
+        
+        console.log('[Mobile] Android bridge initialized');
+    })();
+
 });
+
+// ─── GLOBAL MOBILE HELPER FUNCTIONS ──────────────────────────────────────────
+// (must be global for onclick handlers in dynamically injected HTML)
+
+function mobileSaveVideo() {
+    const resultVideo = document.getElementById('result-video');
+    if (resultVideo && resultVideo.src && typeof AndroidBridge !== 'undefined') {
+        const url = new URL(resultVideo.src, window.location.origin);
+        AndroidBridge.downloadVideo(url.pathname);
+        AndroidBridge.vibrate(50);
+    }
+}
+
+function mobileShareVideo() {
+    const resultVideo = document.getElementById('result-video');
+    if (resultVideo && resultVideo.src && typeof AndroidBridge !== 'undefined') {
+        const url = new URL(resultVideo.src, window.location.origin);
+        AndroidBridge.shareVideo(url.pathname);
+    }
+}
+
+function updateMobileServer() {
+    const input = document.getElementById('mobile-server-url');
+    if (input && input.value && typeof AndroidBridge !== 'undefined') {
+        AndroidBridge.setServerUrl(input.value.replace(/\/+$/, ''));
+        AndroidBridge.showToast('Server URL updated. Reloading...');
+        setTimeout(() => window.location.reload(), 1000);
+    }
+}
 

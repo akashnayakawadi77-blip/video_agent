@@ -6,3 +6,8 @@ scratch/
 .env
 *.mp4
 *.log
+*.apk
+android/.gradle/
+android/local.properties
+android/**/build/
+_

@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: ai-video-agent
+    runtime: docker
+    plan: free
+    envVars:
+      - key: PORT
+        value: "8085"
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: RUNWAYML_API_KEY
+        sync: false
