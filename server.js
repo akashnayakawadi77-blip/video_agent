@@ -10,6 +10,7 @@ const { v4: uuidv4 } = require('uuid');
 const { pipeline, env } = require('@xenova/transformers');
 const wavefile = require('wavefile');
 const { EdgeTTS } = require('node-edge-tts');
+const googleTTS = require('google-tts-api');
 const { spawn } = require('child_process');
 const https = require('https');
 
@@ -477,26 +478,50 @@ app.post('/api/generate-music', async (req, res) => {
     }
 });
 
+/**
+ * Synthesize speech to an MP3 file using EdgeTTS, with automatic fallback to google-tts-api.
+ */
+async function synthesizeSpeech(text, voiceName, outputPath) {
+    const cleanVoice = (voiceName && voiceName.trim()) ? voiceName.trim() : 'en-US-SteffanNeural';
+    const parts = cleanVoice.split('-');
+    const edgeLang = parts.length >= 2 ? `${parts[0]}-${parts[1]}` : 'en-US';
+    const googleLang = cleanVoice.startsWith('zh-') ? 'zh-CN' : (parts[0] || 'en');
+
+    try {
+        const tts = new EdgeTTS({
+            voice: cleanVoice,
+            lang: edgeLang,
+            outputFormat: 'audio-24khz-48kbitrate-mono-mp3'
+        });
+        await tts.ttsPromise(text, outputPath);
+        return;
+    } catch (edgeErr) {
+        console.warn(`[TTS] EdgeTTS failed (${edgeErr.message}), falling back to Google TTS (${googleLang})...`);
+    }
+
+    const results = await googleTTS.getAllAudioBase64(text, {
+        lang: googleLang,
+        slow: false,
+        host: 'https://translate.google.com',
+        timeout: 15000
+    });
+    const buffers = results.map(item => Buffer.from(item.base64, 'base64'));
+    fs.writeFileSync(outputPath, Buffer.concat(buffers));
+}
+
 app.post('/api/test-voice', async (req, res) => {
     try {
         const { text, voiceName } = req.body;
         if (!text || !voiceName) return res.status(400).json({ error: 'Missing text or voiceName' });
 
         const audioPath = path.join(outputDir, `test_voice_${Date.now()}.mp3`);
-        
-        const tts = new EdgeTTS({
-            voice: voiceName,
-            lang: 'en-US',
-            outputFormat: 'audio-24khz-48kbitrate-mono-mp3'
-        });
-        
-        await tts.ttsPromise(text, audioPath);
-        
+        await synthesizeSpeech(text, voiceName, audioPath);
+
         const fileName = path.basename(audioPath);
         res.json({ audioUrl: `/output/${fileName}` });
     } catch (error) {
-        console.error(error);
-        res.status(500).json({ error: 'Failed to test voice' });
+        console.error('[Test Voice Error]', error);
+        res.status(500).json({ error: `Failed to test voice: ${error.message}` });
     }
 });
 
@@ -1002,14 +1027,7 @@ async function processVideos(jobId, files, videoEngine, aspectRatio, voiceName, 
                     
                     // Use per-scene voice if set, otherwise fall back to global voice
                     const sceneVoice = (group.voiceName && group.voiceName.trim()) ? group.voiceName : voiceName;
-                    
-                    const tts = new EdgeTTS({
-                        voice: sceneVoice,
-                        lang: 'en-US',
-                        outputFormat: 'audio-24khz-48kbitrate-mono-mp3'
-                    });
-                    
-                    await tts.ttsPromise(cleanScript, audioPath);
+                    await synthesizeSpeech(cleanScript, sceneVoice, audioPath);
                     
                     // Get TTS audio duration
                     let ttsDuration = 0;
