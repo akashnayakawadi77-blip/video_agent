@@ -320,6 +320,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const VOICE_OPTIONS = [
         { value: '', label: '— Same as Global —' },
+        { value: 'gemini-mr-aarav', label: 'Aarav (Maharashtrian, 22)' },
+        { value: 'gemini-mr-rohan', label: 'Rohan (Maharashtrian, 26)' },
+        { value: 'gemini-mr-aditya', label: 'Aditya (Maharashtrian, 28)' },
+        { value: 'gemini-mr-siddharth', label: 'Siddharth (Maharashtrian, 31)' },
+        { value: 'gemini-mr-omkar', label: 'Omkar (Maharashtrian, 34)' },
         { value: 'en-US-ChristopherNeural', label: 'Christopher (US Male)' },
         { value: 'en-US-GuyNeural', label: 'Guy (US Male)' },
         { value: 'en-US-EricNeural', label: 'Eric (US Male)' },

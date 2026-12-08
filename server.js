@@ -478,14 +478,88 @@ app.post('/api/generate-music', async (req, res) => {
     }
 });
 
+const GEMINI_VOICE_PROFILES = {
+    'gemini-mr-aarav': {
+        geminiVoice: 'Puck',
+        stylePrompt: 'Speak in an authentic, energetic 22-year-old Maharashtrian Indian male voice from Pune/Mumbai with natural Indian English or Marathi pronunciation and youthful enthusiasm.'
+    },
+    'gemini-mr-rohan': {
+        geminiVoice: 'Achird',
+        stylePrompt: 'Speak in a warm, friendly 26-year-old Maharashtrian Indian male voice with a natural, conversational Marathi-inflected Indian accent.'
+    },
+    'gemini-mr-aditya': {
+        geminiVoice: 'Charon',
+        stylePrompt: 'Speak in a crisp, confident 28-year-old Maharashtrian Indian male voice suited for modern commercial promos and tech narration, with clear Indian pronunciation.'
+    },
+    'gemini-mr-siddharth': {
+        geminiVoice: 'Fenrir',
+        stylePrompt: 'Speak in a rich, deep, authoritative 31-year-old Maharashtrian Indian male voice with cinematic storytelling presence and natural Indian diction.'
+    },
+    'gemini-mr-omkar': {
+        geminiVoice: 'Orus',
+        stylePrompt: 'Speak in a calm, grounded, mature 34-year-old Maharashtrian Indian male storyteller voice with clear Marathi-accented Indian English or Marathi flow.'
+    }
+};
+
 /**
- * Synthesize speech to an MP3 file using EdgeTTS, with automatic fallback to google-tts-api.
+ * Synthesize speech to an MP3 file using Gemini TTS (for custom personas),
+ * EdgeTTS, or google-tts-api fallback.
  */
 async function synthesizeSpeech(text, voiceName, outputPath) {
     const cleanVoice = (voiceName && voiceName.trim()) ? voiceName.trim() : 'en-US-SteffanNeural';
+
+    // 1. Custom Gemini TTS persona voices (e.g., Indian Maharashtrian young male voices)
+    if (GEMINI_VOICE_PROFILES[cleanVoice] && GEMINI_API_KEY) {
+        const profile = GEMINI_VOICE_PROFILES[cleanVoice];
+        try {
+            const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${GEMINI_API_KEY}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    contents: [{ parts: [{ text: `${profile.stylePrompt}\n\nRead only the following line naturally without adding extra words:\n"${text}"` }] }],
+                    generationConfig: {
+                        responseModalities: ['AUDIO'],
+                        speechConfig: {
+                            voiceConfig: {
+                                prebuiltVoiceConfig: { voiceName: profile.geminiVoice }
+                            }
+                        }
+                    }
+                })
+            });
+            const data = await res.json();
+            const inlineData = data.candidates?.[0]?.content?.parts?.[0]?.inlineData;
+            if (inlineData?.data) {
+                const pcmPath = `${outputPath}.pcm`;
+                fs.writeFileSync(pcmPath, Buffer.from(inlineData.data, 'base64'));
+                await new Promise((resolve, reject) => {
+                    ffmpeg(pcmPath)
+                        .inputOptions(['-f', 's16le', '-ar', '24000', '-ac', '1'])
+                        .audioCodec('libmp3lame')
+                        .audioBitrate('128k')
+                        .save(outputPath)
+                        .on('end', () => {
+                            try { fs.unlinkSync(pcmPath); } catch (_) {}
+                            resolve();
+                        })
+                        .on('error', (err) => {
+                            try { fs.unlinkSync(pcmPath); } catch (_) {}
+                            reject(err);
+                        });
+                });
+                return;
+            }
+            console.warn(`[TTS] Gemini TTS returned no audio for ${cleanVoice}:`, data.error?.message || 'empty response');
+        } catch (geminiErr) {
+            console.warn(`[TTS] Gemini TTS failed (${geminiErr.message}), falling back...`);
+        }
+    }
+
     const parts = cleanVoice.split('-');
     const edgeLang = parts.length >= 2 ? `${parts[0]}-${parts[1]}` : 'en-US';
-    const googleLang = cleanVoice.startsWith('zh-') ? 'zh-CN' : (parts[0] || 'en');
+    const googleLang = cleanVoice.startsWith('gemini-mr-')
+        ? 'en-IN'
+        : (cleanVoice.startsWith('zh-') ? 'zh-CN' : (parts[0] || 'en'));
 
     try {
         const tts = new EdgeTTS({
@@ -859,7 +933,8 @@ RULES:
    - "voiceGender": "male" or "female" based on the character
    - "voiceTone": One of: "professional", "energetic", "deep", "warm", "calm", "expressive", "cheerful", "bright", "elegant" — pick what fits
    - "duration": Estimated seconds for this scene (5-15)
-3. Build a "characterVoiceMap" object that maps each unique character name to a consistent EdgeTTS voice ID. Use these voices:
+3. Build a "characterVoiceMap" object that maps each unique character name to a consistent voice ID. Use these voices:
+   Indian Maharashtrian Young Male (Age 20-35): gemini-mr-aarav (22, energetic), gemini-mr-rohan (26, warm/friendly), gemini-mr-aditya (28, crisp/confident), gemini-mr-siddharth (31, deep/cinematic), gemini-mr-omkar (34, calm storyteller)
    Male voices: en-US-ChristopherNeural (professional), en-US-GuyNeural (energetic), en-US-EricNeural (deep), en-US-RogerNeural (confident), en-US-AndrewNeural (warm), en-GB-RyanNeural (sophisticated), en-GB-ThomasNeural (calm), en-AU-WilliamNeural (friendly)
    Female voices: en-US-JennyNeural (clear), en-US-AriaNeural (expressive), en-US-AnaNeural (cheerful), en-US-MichelleNeural (professional), en-GB-SoniaNeural (bright), en-GB-MiaNeural (elegant), en-AU-NatashaNeural (friendly)
    Pick the voice that best matches the character's gender and tone. The SAME character must ALWAYS get the SAME voice across all scenes — do NOT change it unless the prompt explicitly says to change voice.
