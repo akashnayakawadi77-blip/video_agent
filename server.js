@@ -555,15 +555,19 @@ async function synthesizeSpeech(text, voiceName, outputPath) {
         }
     }
 
-    const parts = cleanVoice.split('-');
+    const hasDevanagari = /[\u0900-\u097F]/.test(text);
+    const edgeVoice = cleanVoice.startsWith('gemini-mr-')
+        ? (hasDevanagari ? 'mr-IN-ManoharNeural' : 'en-IN-PrabhatNeural')
+        : cleanVoice;
+    const parts = edgeVoice.split('-');
     const edgeLang = parts.length >= 2 ? `${parts[0]}-${parts[1]}` : 'en-US';
     const googleLang = cleanVoice.startsWith('gemini-mr-')
-        ? 'en-IN'
+        ? (hasDevanagari ? 'mr' : 'en')
         : (cleanVoice.startsWith('zh-') ? 'zh-CN' : (parts[0] || 'en'));
 
     try {
         const tts = new EdgeTTS({
-            voice: cleanVoice,
+            voice: edgeVoice,
             lang: edgeLang,
             outputFormat: 'audio-24khz-48kbitrate-mono-mp3'
         });
