@@ -8,9 +8,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /app
 
-# Install dependencies (ignore electron postinstall on headless Linux server)
+# Install production dependencies (devDependencies like electron are omitted)
 COPY package*.json ./
-RUN npm install --omit=dev --ignore-scripts
+RUN npm install --omit=dev
 
 # Copy application source
 COPY . .

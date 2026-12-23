@@ -19,12 +19,16 @@ const RunwayML = require('@runwayml/sdk');
 // Disable local models to download from HuggingFace
 env.allowLocalModels = false;
 
-// Configure ffmpeg
-ffmpeg.setFfmpegPath(ffmpegStatic);
-ffmpeg.setFfprobePath(ffprobeStatic.path);
+// Configure ffmpeg (fallback to system ffmpeg/ffprobe on Linux/Docker)
+const ffmpegBin = ffmpegStatic || 'ffmpeg';
+const ffprobeBin = (ffprobeStatic && ffprobeStatic.path) ? ffprobeStatic.path : 'ffprobe';
+ffmpeg.setFfmpegPath(ffmpegBin);
+ffmpeg.setFfprobePath(ffprobeBin);
 
 const app = express();
 const port = process.env.PORT || 8085;
+
+app.get('/health', (req, res) => res.status(200).send('OK'));
 
 app.use(express.json({ limit: '50mb' }));
 app.use(express.static(path.join(__dirname, 'public')));
@@ -235,10 +239,14 @@ let transcriber = null;
 let spellChecker = null;
 
 async function loadAI() {
-    if (!transcriber) {
-        console.log("Loading Whisper Model...");
-        transcriber = await pipeline('automatic-speech-recognition', 'Xenova/whisper-tiny.en');
-        console.log("Whisper Model Loaded.");
+    if (!transcriber && process.env.SKIP_WHISPER !== 'true' && process.env.RENDER !== 'true') {
+        try {
+            console.log("Loading Whisper Model...");
+            transcriber = await pipeline('automatic-speech-recognition', 'Xenova/whisper-tiny.en');
+            console.log("Whisper Model Loaded.");
+        } catch (err) {
+            console.warn("Whisper Model skipped:", err.message);
+        }
     }
     if (!spellChecker) {
         console.log("Loading Spell Checker...");
@@ -295,7 +303,7 @@ async function smartTrimVideo(inputPath, outputPath, updateLog) {
     return new Promise((resolve, reject) => {
         updateLog('Analyzing second-by-second for duplicate/silent scenes...');
         
-        const analyzeProcess = spawn(ffmpegStatic, [
+        const analyzeProcess = spawn(ffmpegBin, [
             '-i', inputPath,
             '-af', 'silencedetect=noise=-35dB:d=0.5',
             '-f', 'null', '-'

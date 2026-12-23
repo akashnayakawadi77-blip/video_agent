@@ -3,9 +3,12 @@ services:
     name: ai-video-agent
     runtime: docker
     plan: free
+    healthCheckPath: /health
     envVars:
       - key: PORT
         value: "8085"
+      - key: SKIP_WHISPER
+        value: "true"
       - key: GEMINI_API_KEY
         sync: false
       - key: RUNWAYML_API_KEY
