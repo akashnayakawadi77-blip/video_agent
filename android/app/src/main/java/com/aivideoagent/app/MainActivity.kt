@@ -225,6 +225,12 @@ class MainActivity : AppCompatActivity() {
                 errorView.visibility = View.GONE
             }
 
+            override fun onPageCommitVisible(view: WebView?, url: String?) {
+                pageLoadedSuccessfully = true
+                timeoutHandler.removeCallbacks(loadTimeoutRunnable)
+                progressBar.visibility = View.GONE
+            }
+
             override fun onPageFinished(view: WebView?, url: String?) {
                 pageLoadedSuccessfully = true
                 timeoutHandler.removeCallbacks(loadTimeoutRunnable)
@@ -248,6 +254,10 @@ class MainActivity : AppCompatActivity() {
         webView.webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
                 progressBar.progress = newProgress
+                if (newProgress >= 50) {
+                    pageLoadedSuccessfully = true
+                    timeoutHandler.removeCallbacks(loadTimeoutRunnable)
+                }
                 if (newProgress == 100) {
                     progressBar.visibility = View.GONE
                 }
@@ -301,7 +311,7 @@ class MainActivity : AppCompatActivity() {
         webView.visibility = View.VISIBLE
         progressBar.visibility = View.VISIBLE
         timeoutHandler.removeCallbacks(loadTimeoutRunnable)
-        timeoutHandler.postDelayed(loadTimeoutRunnable, 8000)
+        timeoutHandler.postDelayed(loadTimeoutRunnable, 30000)
         val headers = mapOf("ngrok-skip-browser-warning" to "true")
         webView.loadUrl(serverUrl, headers)
     }

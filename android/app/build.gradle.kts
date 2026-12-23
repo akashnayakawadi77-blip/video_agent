@@ -11,8 +11,8 @@ android {
         applicationId = "com.aivideoagent.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.0.1"
+        versionCode = 3
+        versionName = "1.0.2"
 
         // Server URL — live Cloudflare tunnel (can be changed anytime in-app via Settings)
         buildConfigField("String", "SERVER_URL", "\"https://hydraulic-society-opinions-katrina.trycloudflare.com\"")
