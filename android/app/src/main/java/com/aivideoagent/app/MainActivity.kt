@@ -191,13 +191,14 @@ class MainActivity : AppCompatActivity() {
             cacheMode = WebSettings.LOAD_DEFAULT
             databaseEnabled = true
             setSupportMultipleWindows(false)
+            javaScriptCanOpenWindowsAutomatically = true
             useWideViewPort = true
             loadWithOverviewMode = true
             builtInZoomControls = false
             displayZoomControls = false
 
-            // Mobile user agent
-            userAgentString = "$userAgentString AIVideoAgent-Android/1.0"
+            // Clean Chrome-compatible mobile user agent (strip "; wv" so sites don't ask for a new browser)
+            userAgentString = userAgentString.replace("; wv)", ")").replace("; wv", "")
         }
 
         // Add JavaScript bridge
@@ -205,6 +206,19 @@ class MainActivity : AppCompatActivity() {
 
         // WebView client for page loading
         webView.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                val url = request?.url?.toString() ?: return false
+                // Keep all HTTP/HTTPS navigation inside this WebView instead of opening an external browser
+                if (url.startsWith("http://") || url.startsWith("https://")) {
+                    return false
+                }
+                return try {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                    true
+                } catch (_: Exception) {
+                    true
+                }
+            }
             override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
                 pageLoadedSuccessfully = false
                 progressBar.visibility = View.VISIBLE
