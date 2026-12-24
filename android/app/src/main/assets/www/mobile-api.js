@@ -181,7 +181,7 @@
             if (urlStr === '/api/process' && method === 'POST') {
                 const formData = init.body;
                 const files = formData.getAll('videos');
-                const groupsRaw = JSON.parse(formData.get('groups') || '[]');
+                const groupsRaw = JSON.parse(formData.get('groupMapping') || formData.get('groups') || '[]');
                 const aspectRatio = formData.get('aspectRatio') || '16:9';
                 const globalVoice = formData.get('voiceName') || 'gemini-mr-aditya';
 
@@ -195,19 +195,31 @@
                     }
                 }
 
-                // Map files into scenes
-                let fileOffset = 0;
+                // Map files into scenes using fileIndices
                 const scenes = [];
                 for (let g = 0; g < groupsRaw.length; g++) {
                     const grp = groupsRaw[g];
-                    const count = parseInt(grp.fileCount) || 0;
+                    const indices = Array.isArray(grp.fileIndices) ? grp.fileIndices : [];
                     let imgBase64 = '';
-                    if (count > 0) {
-                        imgBase64 = fileDataUrls[fileOffset] || '';
-                        fileOffset += count;
+                    for (const idx of indices) {
+                        if (fileDataUrls[idx]) { imgBase64 = fileDataUrls[idx]; break; }
                     }
+                    // If no image uploaded (Auto-Pilot / Master Prompt), generate scene image from visual prompt
+                    if (!imgBase64 && grp.prompt) {
+                        try {
+                            const imgUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(grp.prompt)}?width=1280&height=720&nologo=true`;
+                            const imgRes = await rawFetch(imgUrl);
+                            if (imgRes.ok) {
+                                const blob = await imgRes.blob();
+                                imgBase64 = await fileToDataUrl(blob);
+                            }
+                        } catch (imgErr) {
+                            console.warn('[Standalone ImageGen]', imgErr.message);
+                        }
+                    }
+
                     const duration = parseInt(grp.duration) || 5;
-                    const script = (grp.prompt || '').trim();
+                    const script = (grp.script || grp.voiceoverScript || '').trim();
                     let audioBase64 = '';
                     if (script) {
                         try {
@@ -217,7 +229,7 @@
                         }
                     }
                     scenes.push({
-                        title: grp.sceneTitle || `Scene ${g + 1}`,
+                        title: grp.sceneTitle || grp.prompt || `Scene ${g + 1}`,
                         duration,
                         motion: grp.motion || 'cinematic',
                         imageBase64: imgBase64,
