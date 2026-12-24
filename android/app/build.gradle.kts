@@ -19,8 +19,8 @@ android {
         applicationId = "com.aivideoagent.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "2.0.0"
+        versionCode = 5
+        versionName = "2.0.1"
 
         // Standalone by default — optional remote server URL can still be configured in Settings
         buildConfigField("String", "SERVER_URL", "\"\"")

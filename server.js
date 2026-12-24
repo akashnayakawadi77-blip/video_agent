@@ -49,7 +49,7 @@ const MAGICLIGHT_API_KEY = process.env.MAGICLIGHT_API_KEY || "";
 const RUNWAYML_API_KEY = process.env.RUNWAYML_API_KEY || "";
 // Helper function to call Gemini with automatic model fallback
 async function callGeminiWithFallback(prompt, useJsonMode = false, imageBase64 = null) {
-    const modelsToTry = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+    const modelsToTry = ['gemini-3.8-flash', 'gemini-2.5-flash'];
     let lastError = null;
 
     for (const model of modelsToTry) {

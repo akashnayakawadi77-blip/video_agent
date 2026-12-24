@@ -23,7 +23,7 @@
     async function callGemini(prompt, useJsonMode = false) {
         const key = getGeminiKey();
         if (!key) throw new Error('Gemini API key not configured. Open Settings -> Mobile to set it.');
-        const models = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+        const models = ['gemini-3.8-flash', 'gemini-2.5-flash'];
         let lastErr = null;
         for (const model of models) {
             try {
