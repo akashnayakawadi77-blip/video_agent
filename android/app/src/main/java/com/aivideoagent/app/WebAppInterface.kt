@@ -8,34 +8,23 @@ import android.util.Log
 import android.webkit.JavascriptInterface
 import android.widget.Toast
 import androidx.core.content.FileProvider
-import okhttp3.*
-import okhttp3.MediaType.Companion.toMediaType
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
-import java.io.IOException
 import java.net.URL
+import java.util.concurrent.ConcurrentHashMap
 
 /**
- * JavaScript ↔ Kotlin bridge.
- * Exposed to the WebView as `window.AndroidBridge`.
- *
- * Usage from JavaScript:
- *   AndroidBridge.showToast("Hello!");
- *   AndroidBridge.downloadVideo("/output/video.mp4");
- *   AndroidBridge.shareVideo("/output/video.mp4");
- *   AndroidBridge.getServerUrl();
- *   AndroidBridge.setServerUrl("https://my-ngrok.app");
- *   AndroidBridge.onPageLoaded();
- *   AndroidBridge.vibrate(100);
+ * JavaScript ↔ Kotlin bridge exposed as `window.AndroidBridge`.
+ * Supports both Standalone On-Device mode (default) and optional Remote Server mode.
  */
 class WebAppInterface(private val context: Context) {
 
     companion object {
         private const val TAG = "WebAppInterface"
+        val localJobs = ConcurrentHashMap<String, JSONObject>()
     }
-
-    private val activity get() = context as? MainActivity
 
     @JavascriptInterface
     fun showToast(message: String) {
@@ -50,26 +39,133 @@ class WebAppInterface(private val context: Context) {
     }
 
     @JavascriptInterface
+    fun isAndroid(): Boolean = true
+
+    @JavascriptInterface
+    fun isStandalone(): Boolean = getServerUrl().isBlank()
+
+    @JavascriptInterface
     fun getServerUrl(): String {
         val prefs = context.getSharedPreferences("app_config", Context.MODE_PRIVATE)
-        return prefs.getString("server_url", BuildConfig.SERVER_URL) ?: BuildConfig.SERVER_URL
+        val saved = prefs.getString("server_url", null)
+        return saved ?: BuildConfig.SERVER_URL
     }
 
     @JavascriptInterface
     fun setServerUrl(url: String) {
         context.getSharedPreferences("app_config", Context.MODE_PRIVATE)
-            .edit().putString("server_url", url).apply()
+            .edit().putString("server_url", url.trim().trimEnd('/')).apply()
         (context as? MainActivity)?.runOnUiThread {
-            Toast.makeText(context, "Server URL updated", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, if (url.isBlank()) "Switched to Standalone Mode" else "Server URL updated", Toast.LENGTH_SHORT).show()
         }
+    }
+
+    @JavascriptInterface
+    fun getGeminiApiKey(): String {
+        val prefs = context.getSharedPreferences("app_config", Context.MODE_PRIVATE)
+        val saved = prefs.getString("gemini_api_key", null)
+        return if (!saved.isNullOrBlank()) saved else BuildConfig.GEMINI_API_KEY
+    }
+
+    @JavascriptInterface
+    fun setGeminiApiKey(key: String) {
+        context.getSharedPreferences("app_config", Context.MODE_PRIVATE)
+            .edit().putString("gemini_api_key", key.trim()).apply()
+    }
+
+    @JavascriptInterface
+    fun startLocalRender(jobId: String, aspectRatio: String, scenesJsonStr: String) {
+        val initial = JSONObject().apply {
+            put("jobId", jobId)
+            put("status", "processing")
+            put("progress", 5)
+            put("statusMessage", "Starting on-device renderer...")
+        }
+        localJobs[jobId] = initial
+        VideoProcessingService.start(context)
+
+        Thread {
+            try {
+                val scenes = JSONArray(scenesJsonStr)
+                val videoUrl = LocalVideoRenderer.render(
+                    context = context,
+                    jobId = jobId,
+                    aspectRatio = aspectRatio,
+                    scenesJson = scenes
+                ) { pct, msg ->
+                    val state = JSONObject().apply {
+                        put("jobId", jobId)
+                        put("status", if (pct >= 100) "completed" else "processing")
+                        put("progress", pct)
+                        put("statusMessage", msg)
+                    }
+                    localJobs[jobId] = state
+                    VideoProcessingService.updateProgress(context, pct, msg)
+                }
+
+                localJobs[jobId] = JSONObject().apply {
+                    put("jobId", jobId)
+                    put("status", "completed")
+                    put("progress", 100)
+                    put("statusMessage", "Video ready!")
+                    put("videoUrl", videoUrl)
+                }
+                VideoProcessingService.stop(context)
+            } catch (e: Exception) {
+                Log.e(TAG, "Local render failed", e)
+                localJobs[jobId] = JSONObject().apply {
+                    put("jobId", jobId)
+                    put("status", "failed")
+                    put("progress", 0)
+                    put("error", e.message ?: "Render failed")
+                }
+                VideoProcessingService.stop(context)
+            }
+        }.start()
+    }
+
+    @JavascriptInterface
+    fun getLocalJobStatus(jobId: String): String {
+        return localJobs[jobId]?.toString()
+            ?: JSONObject().apply {
+                put("status", "failed")
+                put("error", "Job not found")
+            }.toString()
+    }
+
+    @JavascriptInterface
+    fun listLocalHistory(): String {
+        val dir = File(context.filesDir, "output")
+        val arr = JSONArray()
+        if (dir.exists()) {
+            dir.listFiles { f -> f.extension.equals("mp4", ignoreCase = true) }
+                ?.sortedByDescending { it.lastModified() }
+                ?.take(30)
+                ?.forEach { file ->
+                    arr.put(JSONObject().apply {
+                        put("filename", file.name)
+                        put("videoUrl", "/output/${file.name}")
+                        put("size", file.length())
+                        put("createdAt", file.lastModified())
+                    })
+                }
+        }
+        return arr.toString()
+    }
+
+    @JavascriptInterface
+    fun deleteLocalVideo(filename: String): Boolean {
+        val safeName = File(filename).name
+        val file = File(File(context.filesDir, "output"), safeName)
+        return file.exists() && file.delete()
     }
 
     @JavascriptInterface
     fun vibrate(durationMs: Long) {
         try {
             val vibrator = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-                val vibratorManager = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as android.os.VibratorManager
-                vibratorManager.defaultVibrator
+                val vm = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as android.os.VibratorManager
+                vm.defaultVibrator
             } else {
                 @Suppress("DEPRECATION")
                 context.getSystemService(Context.VIBRATOR_SERVICE) as android.os.Vibrator
@@ -85,83 +181,59 @@ class WebAppInterface(private val context: Context) {
         }
     }
 
-    /**
-     * Download a video from the server and save to Movies/AIVideoAgent/
-     * @param relativePath e.g. "/output/video_abc123.mp4"
-     */
     @JavascriptInterface
     fun downloadVideo(relativePath: String) {
         Thread {
             try {
-                val serverUrl = getServerUrl()
-                val fullUrl = "$serverUrl$relativePath"
-                Log.d(TAG, "Downloading video: $fullUrl")
-
-                val url = URL(fullUrl)
-                val connection = url.openConnection()
-                connection.connect()
-
                 val fileName = relativePath.substringAfterLast("/")
+                val localFile = File(File(context.filesDir, "output"), fileName)
                 val moviesDir = File(
                     Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES),
                     "AIVideoAgent"
-                )
-                moviesDir.mkdirs()
-
+                ).apply { mkdirs() }
                 val outputFile = File(moviesDir, fileName)
-                val inputStream = connection.getInputStream()
-                val outputStream = FileOutputStream(outputFile)
-                
-                inputStream.copyTo(outputStream)
-                outputStream.close()
-                inputStream.close()
 
-                // Notify media scanner
-                val intent = Intent(Intent.ACTION_MEDIA_SCANNER_SCAN_FILE)
-                intent.data = Uri.fromFile(outputFile)
-                context.sendBroadcast(intent)
+                if (localFile.exists()) {
+                    localFile.copyTo(outputFile, overwrite = true)
+                } else {
+                    val serverUrl = getServerUrl()
+                    val fullUrl = if (relativePath.startsWith("http")) relativePath else "$serverUrl$relativePath"
+                    URL(fullUrl).openStream().use { input ->
+                        FileOutputStream(outputFile).use { out -> input.copyTo(out) }
+                    }
+                }
 
                 (context as? MainActivity)?.runOnUiThread {
                     Toast.makeText(context, "✅ Saved to Movies/AIVideoAgent/$fileName", Toast.LENGTH_LONG).show()
                 }
-
-                Log.d(TAG, "Video saved: ${outputFile.absolutePath}")
             } catch (e: Exception) {
                 Log.e(TAG, "Download failed: ${e.message}", e)
                 (context as? MainActivity)?.runOnUiThread {
-                    Toast.makeText(context, "❌ Download failed: ${e.message}", Toast.LENGTH_LONG).show()
+                    Toast.makeText(context, "❌ Save failed: ${e.message}", Toast.LENGTH_LONG).show()
                 }
             }
         }.start()
     }
 
-    /**
-     * Share a video via Android share sheet.
-     * @param relativePath e.g. "/output/video_abc123.mp4"
-     */
     @JavascriptInterface
     fun shareVideo(relativePath: String) {
         Thread {
             try {
-                val serverUrl = getServerUrl()
-                val fullUrl = "$serverUrl$relativePath"
                 val fileName = relativePath.substringAfterLast("/")
-
-                // Download to cache first
-                val url = URL(fullUrl)
+                val localFile = File(File(context.filesDir, "output"), fileName)
                 val cacheFile = File(context.cacheDir, fileName)
-                val inputStream = url.openStream()
-                val outputStream = FileOutputStream(cacheFile)
-                inputStream.copyTo(outputStream)
-                outputStream.close()
-                inputStream.close()
 
-                val uri = FileProvider.getUriForFile(
-                    context,
-                    "${context.packageName}.fileprovider",
-                    cacheFile
-                )
+                if (localFile.exists()) {
+                    localFile.copyTo(cacheFile, overwrite = true)
+                } else {
+                    val serverUrl = getServerUrl()
+                    val fullUrl = if (relativePath.startsWith("http")) relativePath else "$serverUrl$relativePath"
+                    URL(fullUrl).openStream().use { input ->
+                        FileOutputStream(cacheFile).use { out -> input.copyTo(out) }
+                    }
+                }
 
+                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", cacheFile)
                 val shareIntent = Intent(Intent.ACTION_SEND).apply {
                     type = "video/mp4"
                     putExtra(Intent.EXTRA_STREAM, uri)
@@ -181,28 +253,16 @@ class WebAppInterface(private val context: Context) {
         }.start()
     }
 
-    /**
-     * Get the app version
-     */
     @JavascriptInterface
     fun getAppVersion(): String {
         return try {
             val pInfo = context.packageManager.getPackageInfo(context.packageName, 0)
-            pInfo.versionName ?: "1.0.0"
+            pInfo.versionName ?: "2.0.0"
         } catch (e: Exception) {
-            "1.0.0"
+            "2.0.0"
         }
     }
 
-    /**
-     * Check if running on Android (for feature detection in JS)
-     */
-    @JavascriptInterface
-    fun isAndroid(): Boolean = true
-
-    /**
-     * Get device info for debugging
-     */
     @JavascriptInterface
     fun getDeviceInfo(): String {
         return JSONObject().apply {
@@ -210,6 +270,7 @@ class WebAppInterface(private val context: Context) {
             put("model", android.os.Build.MODEL)
             put("sdkVersion", android.os.Build.VERSION.SDK_INT)
             put("appVersion", getAppVersion())
+            put("mode", if (isStandalone()) "Standalone" else "Remote")
         }.toString()
     }
 }

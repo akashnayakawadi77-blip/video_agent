@@ -29,6 +29,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+import androidx.webkit.WebViewAssetLoader
 import okhttp3.*
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.asRequestBody
@@ -112,12 +113,15 @@ class MainActivity : AppCompatActivity() {
         errorView = findViewById(R.id.errorView)
         errorText = findViewById(R.id.errorText)
 
-        // Check for saved server URL
+        // Check for saved server URL (empty = Standalone On-Device Mode)
         val prefs = getSharedPreferences("app_config", MODE_PRIVATE)
         val savedUrl = prefs.getString("server_url", null)
-        // Migrate old emulator-only URL to current build's SERVER_URL
-        if (savedUrl != null && !savedUrl.contains("10.0.2.2")) {
+        // Auto-migrate old dead tunnel/emulator URLs to Standalone Mode
+        if (savedUrl != null && !savedUrl.contains("10.0.2.2") && !savedUrl.contains("trycloudflare.com")) {
             serverUrl = savedUrl
+        } else if (savedUrl != null) {
+            prefs.edit().remove("server_url").apply()
+            serverUrl = ""
         }
 
         try {
@@ -204,8 +208,21 @@ class MainActivity : AppCompatActivity() {
         // Add JavaScript bridge
         webView.addJavascriptInterface(WebAppInterface(this), "AndroidBridge")
 
+        val localOutputDir = File(filesDir, "output").apply { mkdirs() }
+        val assetLoader = WebViewAssetLoader.Builder()
+            .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
+            .addPathHandler("/output/", WebViewAssetLoader.InternalStoragePathHandler(this, localOutputDir))
+            .build()
+
         // WebView client for page loading
         webView.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
+                val url = request?.url ?: return null
+                if (url.host == "appassets.androidplatform.net") {
+                    return assetLoader.shouldInterceptRequest(url)
+                }
+                return super.shouldInterceptRequest(view, request)
+            }
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 val url = request?.url?.toString() ?: return false
                 // Keep all HTTP/HTTPS navigation inside this WebView instead of opening an external browser
@@ -302,13 +319,20 @@ class MainActivity : AppCompatActivity() {
     // ─── Load Server ────────────────────────────────────────────────────
 
     private fun loadServer() {
+        pageLoadedSuccessfully = false
+        errorView.visibility = View.GONE
+        webView.visibility = View.VISIBLE
+        if (serverUrl.isBlank()) {
+            // Standalone On-Device Mode — loads bundled UI instantaneously with zero server dependency
+            progressBar.visibility = View.GONE
+            timeoutHandler.removeCallbacks(loadTimeoutRunnable)
+            webView.loadUrl("https://appassets.androidplatform.net/assets/www/index.html")
+            return
+        }
         if (!isNetworkAvailable()) {
             showError("No internet connection.\nPlease check your network and try again.")
             return
         }
-        pageLoadedSuccessfully = false
-        errorView.visibility = View.GONE
-        webView.visibility = View.VISIBLE
         progressBar.visibility = View.VISIBLE
         timeoutHandler.removeCallbacks(loadTimeoutRunnable)
         timeoutHandler.postDelayed(loadTimeoutRunnable, 30000)

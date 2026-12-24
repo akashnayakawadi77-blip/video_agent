@@ -1,7 +1,15 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
+
+val localProps = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+val geminiKey = (localProps.getProperty("GEMINI_API_KEY") ?: "").replace("\"", "\\\"")
 
 android {
     namespace = "com.aivideoagent.app"
@@ -11,11 +19,12 @@ android {
         applicationId = "com.aivideoagent.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.0.2"
+        versionCode = 4
+        versionName = "2.0.0"
 
-        // Server URL — live Cloudflare tunnel (can be changed anytime in-app via Settings)
-        buildConfigField("String", "SERVER_URL", "\"https://hydraulic-society-opinions-katrina.trycloudflare.com\"")
+        // Standalone by default — optional remote server URL can still be configured in Settings
+        buildConfigField("String", "SERVER_URL", "\"\"")
+        buildConfigField("String", "GEMINI_API_KEY", "\"$geminiKey\"")
     }
 
     buildTypes {
