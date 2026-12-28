@@ -17,6 +17,68 @@ document.addEventListener('DOMContentLoaded', () => {
 
     let currentJobId = null; // Track active job for cancel
 
+    // ─── IN-APP TOAST NOTIFICATIONS (replaces native browser alert popups) ───
+    function showToast(message, type = 'info', durationMs = 3800) {
+        const container = document.getElementById('toast-container');
+        if (!container) return;
+        const el = document.createElement('div');
+        el.className = `toast-item ${type}`;
+        el.textContent = message;
+        container.appendChild(el);
+        setTimeout(() => {
+            el.style.opacity = '0';
+            el.style.transition = 'opacity 0.2s';
+            setTimeout(() => el.remove(), 220);
+        }, durationMs);
+    }
+    window.showToast = showToast;
+
+    // ─── 1-TAP VIDEO TEMPLATES ────────────────────────────────────────────────
+    const TEMPLATE_PRESETS = {
+        reel: {
+            ratio: '9:16',
+            voice: 'gemini-mr-aarav',
+            prompt: 'Scene 1 (4s): Hook shot of a modern smartphone glowing in neon light. Aarav says energetically: "Stop scrolling! Here is how AI makes studio videos in 60 seconds."\nScene 2 (5s): Sleek futuristic workspace with floating video timelines. Aarav says: "Just type your idea and pick a voice."\nMusic: upbeat electronic\nSubtitles: yellow, center'
+        },
+        youtube: {
+            ratio: '16:9',
+            voice: 'gemini-mr-aditya',
+            prompt: 'Scene 1 (6s): Wide cinematic shot of a sunlit city skyline at sunrise. Aditya says confidently: "Welcome back! Today we explore how artificial intelligence is transforming everyday creativity."\nScene 2 (6s): Close-up of a clean creative desk with warm lighting. Aditya says: "Let us break it down step by step."\nMusic: inspiring corporate ambient\nSubtitles: white, bottom'
+        },
+        product: {
+            ratio: '1:1',
+            voice: 'gemini-mr-rohan',
+            prompt: 'Scene 1 (5s): Dramatic studio product shot on dark marble with golden rim lighting. Rohan says warmly: "Meet the upgrade your daily routine has been waiting for."\nScene 2 (5s): Clean lifestyle shot in bright morning sunlight. Rohan says: "Designed for speed, built to last."\nMusic: modern upbeat pop\nSubtitles: white, bottom'
+        },
+        marathi: {
+            ratio: '9:16',
+            voice: 'gemini-mr-siddharth',
+            prompt: 'Scene 1 (6s): Golden sunrise over Sahyadri hills with mist. Siddharth says deeply: "Namaskar mitranno! Aaj apan ek navin ani prabhavi AI video banavnar ahot."\nScene 2 (6s): Modern Pune city skyline at dusk with warm lights. Siddharth says: "Shuru karuya!"\nMusic: inspiring cinematic orchestral\nSubtitles: yellow, bottom'
+        },
+        realestate: {
+            ratio: '16:9',
+            voice: 'gemini-mr-omkar',
+            prompt: 'Scene 1 (6s): Luxury modern apartment exterior surrounded by green trees in golden hour. Omkar says calmly: "Welcome to your dream residence, crafted for peaceful modern living."\nScene 2 (6s): Bright spacious living room with floor-to-ceiling windows. Omkar says: "Book your private tour today."\nMusic: calm acoustic piano\nSubtitles: white, bottom'
+        }
+    };
+
+    document.querySelectorAll('.template-chip').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const preset = TEMPLATE_PRESETS[btn.dataset.template];
+            if (!preset) return;
+            const ratioEl = document.getElementById('aspect-ratio-select');
+            const voiceEl = document.getElementById('global-voice-select');
+            const mpEl = document.getElementById('master-prompt-input');
+            if (ratioEl) ratioEl.value = preset.ratio;
+            if (voiceEl) voiceEl.value = preset.voice;
+            if (mpEl) {
+                mpEl.value = preset.prompt;
+                mpEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+            showToast(`Loaded "${btn.textContent.trim()}" template — tap Parse & Auto-Configure!`, 'success');
+        });
+    });
+
     // ─── THEME TOGGLE (Dark / Light) ──────────────────────────────────────────
     const themeToggle = document.getElementById('theme-toggle');
     let isLightMode = localStorage.getItem('theme') === 'light';
@@ -141,7 +203,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (swGenerateBtn) {
         swGenerateBtn.addEventListener('click', async () => {
             const topic = document.getElementById('sw-topic')?.value?.trim();
-            if (!topic) { alert('Please enter a topic first.'); return; }
+            if (!topic) { showToast('Please enter a topic first.'); return; }
 
             const lang = document.getElementById('sw-language')?.value || 'English';
             const tone = document.getElementById('sw-tone')?.value || 'Professional';
@@ -163,7 +225,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 renderScriptScenes(swScenes);
                 if (swOutputSection) swOutputSection.style.display = 'block';
             } catch (err) {
-                alert('Script generation failed: ' + err.message);
+                showToast('Script generation failed: ' + err.message);
             } finally {
                 swGenerateBtn.disabled = false;
                 swGenerateBtn.textContent = '✨ Write Script with AI';
@@ -239,7 +301,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // Full Auto-Pilot — create scene groups directly and trigger processing
     if (swSendAutopilotBtn) {
         swSendAutopilotBtn.addEventListener('click', async () => {
-            if (swScenes.length === 0) { alert('Please generate a script first.'); return; }
+            if (swScenes.length === 0) { showToast('Please generate a script first.'); return; }
 
             // Build scene groups from Script Writer output
             swScenes.forEach((scene, i) => {
@@ -543,7 +605,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (masterParseBtn) {
         masterParseBtn.addEventListener('click', async () => {
             const prompt = masterPromptInput?.value?.trim();
-            if (!prompt) { alert('Please write a detailed prompt first.'); return; }
+            if (!prompt) { showToast('Please write a detailed prompt first.'); return; }
 
             masterParseBtn.disabled = true;
             masterParseBtn.textContent = '⏳ Parsing with AI...';
@@ -565,7 +627,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (masterParseStatus) masterParseStatus.textContent = `✅ Parsed ${data.scenes?.length || 0} scenes, ${Object.keys(data.characterVoiceMap || {}).length} characters`;
 
             } catch (err) {
-                alert('Parse failed: ' + err.message);
+                showToast('Parse failed: ' + err.message);
                 if (masterParseStatus) masterParseStatus.textContent = '❌ Failed';
             } finally {
                 masterParseBtn.disabled = false;
@@ -605,7 +667,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (masterApplyBtn) {
         masterApplyBtn.addEventListener('click', () => {
             if (!lastParsedResult || !lastParsedResult.scenes) {
-                alert('Nothing parsed yet. Click "Parse & Auto-Configure" first.');
+                showToast('Nothing parsed yet. Click "Parse & Auto-Configure" first.');
                 return;
             }
             const data = lastParsedResult;
@@ -714,7 +776,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // ─── GENERATE SCENE BUTTON ────────────────────────────────────────────────────
     aiGenerateBtn.addEventListener('click', async () => {
         if (!currentStartFile) {
-            alert('Please upload a Start Image first.');
+            showToast('Please upload a Start Image first.');
             return;
         }
 
@@ -767,7 +829,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (aiGenStatus) { aiGenStatus.textContent = `✅ Scene ${selectedGroups.length} added! You can add more scenes or click Generate Masterpiece.`; }
 
         } catch (err) {
-            alert('Scene creation failed: ' + err.message);
+            showToast('Scene creation failed: ' + err.message);
             if (aiGenStatus) aiGenStatus.style.display = 'none';
         } finally {
             aiGenerateBtn.textContent = originalText;
@@ -797,7 +859,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (aiVoiceTestBtn) {
         aiVoiceTestBtn.addEventListener('click', async () => {
             const text = aiVoiceTestInput?.value?.trim();
-            if (!text) { alert('Please type a dialog to test the voice.'); return; }
+            if (!text) { showToast('Please type a dialog to test the voice.'); return; }
             const voiceName = globalVoiceSelect?.value;
             const orig = aiVoiceTestBtn.textContent;
             aiVoiceTestBtn.textContent = 'Testing...'; aiVoiceTestBtn.disabled = true;
@@ -808,7 +870,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (aiVoiceAudio) aiVoiceAudio.src = data.audioUrl;
                 if (aiVoicePlayerContainer) aiVoicePlayerContainer.style.display = 'flex';
                 if (aiVoiceAudio) aiVoiceAudio.play().catch(() => {});
-            } catch (err) { alert('Voice Testing Error: ' + err.message); }
+            } catch (err) { showToast('Voice Testing Error: ' + err.message); }
             finally { aiVoiceTestBtn.textContent = orig; aiVoiceTestBtn.disabled = false; }
         });
     }
@@ -816,7 +878,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (aiMusicBtn) {
         aiMusicBtn.addEventListener('click', async () => {
             const prompt = aiMusicPrompt?.value?.trim();
-            if (!prompt) { alert('Please describe the soundtrack.'); return; }
+            if (!prompt) { showToast('Please describe the soundtrack.'); return; }
             const orig = aiMusicBtn.textContent;
             aiMusicBtn.textContent = 'Searching...'; aiMusicBtn.disabled = true;
             try {
@@ -829,7 +891,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 const trackInfo = document.getElementById('ai-music-track-info');
                 if (trackInfo) trackInfo.textContent = data.trackName ? `🎵 "${data.trackName}" by ${data.artistName}` : 'Soundtrack Preview:';
                 if (aiMusicAudio) aiMusicAudio.play().catch(() => {});
-            } catch (err) { alert('Music Error: ' + err.message); }
+            } catch (err) { showToast('Music Error: ' + err.message); }
             finally { aiMusicBtn.textContent = orig; aiMusicBtn.disabled = false; }
         });
     }
@@ -921,7 +983,7 @@ document.addEventListener('DOMContentLoaded', () => {
             pollStatus(jobId);
         } catch (err) {
             statusText.textContent = 'Upload failed';
-            alert('Upload failed: ' + err.message);
+            showToast('Upload failed: ' + err.message);
             processBtn.disabled = false;
         }
     });
@@ -966,13 +1028,22 @@ document.addEventListener('DOMContentLoaded', () => {
                     progressSection.style.display = 'none';
                     processBtn.disabled = false;
                     currentJobId = null;
-                    alert(`❌ Processing failed:\n\n${statusData.status.replace('Error: ', '')}`);
+                    showToast(`❌ Processing failed:\n\n${statusData.status.replace('Error: ', '')}`);
                     return;
                 }
 
                 // --- Normal progress ---
                 progressBar.style.width = `${statusData.progress}%`;
                 statusPercentage.textContent = `${statusData.progress}%`;
+                const p1 = document.getElementById('step-pill-1');
+                const p2 = document.getElementById('step-pill-2');
+                const p3 = document.getElementById('step-pill-3');
+                if (p1 && p2 && p3) {
+                    const pct = statusData.progress || 0;
+                    p1.className = pct >= 25 ? 'step-pill done' : 'step-pill active';
+                    p2.className = pct >= 55 ? 'step-pill done' : (pct >= 25 ? 'step-pill active' : 'step-pill');
+                    p3.className = pct >= 100 ? 'step-pill done' : (pct >= 55 ? 'step-pill active' : 'step-pill');
+                }
                 statusText.textContent = statusData.status;
                 if (sceneDetail && statusData.sceneDetail && statusData.sceneDetail !== statusData.status) {
                     sceneDetail.textContent = statusData.sceneDetail;
@@ -1012,7 +1083,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 processBtn.disabled = false;
                 currentJobId = null;
             } catch (e) {
-                alert('Failed to cancel: ' + e.message);
+                showToast('Failed to cancel: ' + e.message);
             }
         });
     }
@@ -1058,7 +1129,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     await fetch(`/api/history/${encodeURIComponent(filename)}`, { method: 'DELETE' });
                     loadHistory();
                 } catch (e) {
-                    alert('Delete failed: ' + e.message);
+                    showToast('Delete failed: ' + e.message);
                     btn.textContent = '🗑️';
                     btn.disabled = false;
                 }
@@ -1082,7 +1153,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     directorAnalyzeBtn.addEventListener('click', async () => {
         const text = directorScript.value.trim();
-        if (!text) return alert("Please paste a script or topic.");
+        if (!text) return showToast("Please paste a script or topic.");
         
         directorAnalyzeBtn.textContent = 'Analyzing... This might take a moment...';
         directorAnalyzeBtn.disabled = true;
@@ -1116,7 +1187,7 @@ document.addEventListener('DOMContentLoaded', () => {
             directorScenesContainer.style.display = 'block';
             
         } catch (err) {
-            alert('Analysis failed: ' + err.message);
+            showToast('Analysis failed: ' + err.message);
         } finally {
             directorAnalyzeBtn.textContent = '1. Analyze & Breakdown Script';
             directorAnalyzeBtn.disabled = false;
@@ -1177,7 +1248,7 @@ document.addEventListener('DOMContentLoaded', () => {
             pollStatus(data.jobId);
         } catch (err) {
             statusText.textContent = 'Render start failed';
-            alert('Failed to start rendering: ' + err.message);
+            showToast('Failed to start rendering: ' + err.message);
             directorRenderBtn.disabled = false;
         }
     });
@@ -1191,7 +1262,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (thumbGenerateBtn) {
         thumbGenerateBtn.addEventListener('click', async () => {
             const title = document.getElementById('thumb-title')?.value?.trim();
-            if (!title) { alert('Please enter a video title.'); return; }
+            if (!title) { showToast('Please enter a video title.'); return; }
             const style = document.getElementById('thumb-style')?.value || 'youtube';
 
             thumbGenerateBtn.disabled = true;
@@ -1211,7 +1282,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (thumbDownload) { thumbDownload.href = data.thumbnailUrl; thumbDownload.download = `thumbnail_${Date.now()}.jpg`; }
                 if (thumbResult) thumbResult.style.display = 'block';
             } catch (err) {
-                alert('Thumbnail generation failed: ' + err.message);
+                showToast('Thumbnail generation failed: ' + err.message);
             } finally {
                 thumbGenerateBtn.disabled = false;
                 thumbGenerateBtn.textContent = '✨ Generate';
@@ -1320,5 +1391,17 @@ function updateMobileServer() {
         AndroidBridge.showToast('Server URL updated. Reloading...');
         setTimeout(() => window.location.reload(), 1000);
     }
+}
+
+function mobileNavTo(target) {
+    const tabMap = { create: 'tab-manual', templates: 'tab-manual', script: 'tab-scriptwriter', videos: 'tab-manual' };
+    const tabBtn = document.getElementById(tabMap[target]);
+    if (tabBtn) tabBtn.click();
+    setTimeout(() => {
+        const elId = target === 'templates' ? 'templates-section'
+            : (target === 'videos' ? 'my-videos-section'
+            : (target === 'script' ? 'scriptwriter-mode' : 'master-prompt-section'));
+        document.getElementById(elId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
 }
 

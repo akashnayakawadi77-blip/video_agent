@@ -102,6 +102,21 @@
 
             <!-- MANUAL TIMELINE MODE -->
             <div id="view-manual" class="view-section">
+                <!-- ⚡ 1-TAP VIDEO TEMPLATES -->
+                <div id="templates-section" style="background: linear-gradient(135deg, rgba(139,92,246,0.12), rgba(59,130,246,0.08)); padding: 1.1rem 1.25rem; border-radius: 16px; border: 1px solid rgba(139,92,246,0.28); margin-bottom: 1.25rem; backdrop-filter: blur(12px);">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.7rem; flex-wrap: wrap; gap: 0.4rem;">
+                        <h3 style="margin: 0; font-size: 1rem;">⚡ Quick Start Templates</h3>
+                        <span style="font-size: 0.72rem; color: var(--text-muted);">Tap one to auto-fill everything</span>
+                    </div>
+                    <div style="display: flex; gap: 0.5rem; overflow-x: auto; padding-bottom: 4px; flex-wrap: wrap;">
+                        <button type="button" class="template-chip" data-template="reel">📱 Instagram Reel (9:16)</button>
+                        <button type="button" class="template-chip" data-template="youtube">🎬 YouTube Explainer (16:9)</button>
+                        <button type="button" class="template-chip" data-template="product">🛍️ Product Promo</button>
+                        <button type="button" class="template-chip" data-template="marathi">🎙️ Marathi Story</button>
+                        <button type="button" class="template-chip" data-template="realestate">🏠 Real Estate Tour</button>
+                    </div>
+                </div>
+
                 <div class="upload-section">
                     <div class="drop-zone" id="drop-zone" onclick="document.getElementById('file-input').click()" style="cursor: pointer;">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="upload-icon">
@@ -268,44 +283,50 @@
                     </div>
                 </div>
 
-                <!-- SUBTITLE STYLE PANEL -->
-                <div style="background: var(--card-bg); padding: 1.5rem; border-radius: 16px; border: 1px solid var(--border-color); margin-top: 1.5rem; backdrop-filter: blur(12px);">
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
-                        <h3 style="margin: 0;">💬 Subtitle Style</h3>
-                        <label style="display: flex; align-items: center; gap: 0.5rem; font-size: 0.85rem; color: var(--text-muted); cursor: pointer;">
-                            <input type="checkbox" id="subtitles-enabled" checked style="accent-color: var(--primary); width: 16px; height: 16px;">
-                            Subtitles On
-                        </label>
-                    </div>
-                    <div style="display: flex; gap: 1rem; flex-wrap: wrap; align-items: flex-end;">
-                        <div style="display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 120px;">
-                            <label style="font-size: 0.78rem; color: var(--text-muted);">Font Size</label>
-                            <select id="subtitle-size" style="padding: 0.5rem; border-radius: 8px; border: 1px solid rgba(255,255,255,0.2); background: rgba(0,0,0,0.5); color: white; font-size: 0.85rem; outline: none;">
-                                <option value="18">Small</option>
-                                <option value="24" selected>Medium</option>
-                                <option value="32">Large</option>
-                                <option value="40">Extra Large</option>
-                            </select>
+                <!-- ADVANCED OPTIONS (Collapsible for cleaner UI) -->
+                <details id="advanced-options-panel" style="background: var(--card-bg); padding: 1rem 1.25rem; border-radius: 16px; border: 1px solid var(--border-color); margin-top: 1.5rem; backdrop-filter: blur(12px);">
+                    <summary style="cursor: pointer; font-weight: 600; font-size: 0.95rem; list-style: none; display: flex; justify-content: space-between; align-items: center;">
+                        <span>⚙️ Advanced Options (Subtitles &amp; Styling)</span>
+                        <span style="font-size: 0.78rem; color: var(--text-muted);">Tap to expand</span>
+                    </summary>
+                    <div style="margin-top: 1rem; padding-top: 1rem; border-top: 1px solid rgba(255,255,255,0.08);">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+                            <h3 style="margin: 0; font-size: 0.95rem;">💬 Subtitle Style</h3>
+                            <label style="display: flex; align-items: center; gap: 0.5rem; font-size: 0.85rem; color: var(--text-muted); cursor: pointer;">
+                                <input type="checkbox" id="subtitles-enabled" checked style="accent-color: var(--primary); width: 16px; height: 16px;">
+                                Subtitles On
+                            </label>
                         </div>
-                        <div style="display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 130px;">
-                            <label style="font-size: 0.78rem; color: var(--text-muted);">Position</label>
-                            <select id="subtitle-position" style="padding: 0.5rem; border-radius: 8px; border: 1px solid rgba(255,255,255,0.2); background: rgba(0,0,0,0.5); color: white; font-size: 0.85rem; outline: none;">
-                                <option value="bottom" selected>Bottom</option>
-                                <option value="center">Center</option>
-                                <option value="top">Top</option>
-                            </select>
-                        </div>
-                        <div style="display: flex; flex-direction: column; gap: 4px; min-width: 100px;">
-                            <label style="font-size: 0.78rem; color: var(--text-muted);">Text Color</label>
-                            <div style="display: flex; gap: 6px; flex-wrap: wrap;">
-                                <button class="sub-color-btn active" data-color="white" title="White" style="width:28px;height:28px;border-radius:50%;background:#fff;border:2px solid var(--primary);cursor:pointer;"></button>
-                                <button class="sub-color-btn" data-color="yellow" title="Yellow" style="width:28px;height:28px;border-radius:50%;background:#facc15;border:2px solid transparent;cursor:pointer;"></button>
-                                <button class="sub-color-btn" data-color="cyan" title="Cyan" style="width:28px;height:28px;border-radius:50%;background:#22d3ee;border:2px solid transparent;cursor:pointer;"></button>
-                                <button class="sub-color-btn" data-color="black" title="Black" style="width:28px;height:28px;border-radius:50%;background:#000;border:2px solid transparent;cursor:pointer;"></button>
+                        <div style="display: flex; gap: 1rem; flex-wrap: wrap; align-items: flex-end;">
+                            <div style="display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 120px;">
+                                <label style="font-size: 0.78rem; color: var(--text-muted);">Font Size</label>
+                                <select id="subtitle-size" style="padding: 0.5rem; border-radius: 8px; border: 1px solid rgba(255,255,255,0.2); background: rgba(0,0,0,0.5); color: white; font-size: 0.85rem; outline: none;">
+                                    <option value="18">Small</option>
+                                    <option value="24" selected>Medium</option>
+                                    <option value="32">Large</option>
+                                    <option value="40">Extra Large</option>
+                                </select>
+                            </div>
+                            <div style="display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 130px;">
+                                <label style="font-size: 0.78rem; color: var(--text-muted);">Position</label>
+                                <select id="subtitle-position" style="padding: 0.5rem; border-radius: 8px; border: 1px solid rgba(255,255,255,0.2); background: rgba(0,0,0,0.5); color: white; font-size: 0.85rem; outline: none;">
+                                    <option value="bottom" selected>Bottom</option>
+                                    <option value="center">Center</option>
+                                    <option value="top">Top</option>
+                                </select>
+                            </div>
+                            <div style="display: flex; flex-direction: column; gap: 4px; min-width: 100px;">
+                                <label style="font-size: 0.78rem; color: var(--text-muted);">Text Color</label>
+                                <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                                    <button class="sub-color-btn active" data-color="white" title="White" style="width:28px;height:28px;border-radius:50%;background:#fff;border:2px solid var(--primary);cursor:pointer;"></button>
+                                    <button class="sub-color-btn" data-color="yellow" title="Yellow" style="width:28px;height:28px;border-radius:50%;background:#facc15;border:2px solid transparent;cursor:pointer;"></button>
+                                    <button class="sub-color-btn" data-color="cyan" title="Cyan" style="width:28px;height:28px;border-radius:50%;background:#22d3ee;border:2px solid transparent;cursor:pointer;"></button>
+                                    <button class="sub-color-btn" data-color="black" title="Black" style="width:28px;height:28px;border-radius:50%;background:#000;border:2px solid transparent;cursor:pointer;"></button>
+                                </div>
                             </div>
                         </div>
                     </div>
-                </div>
+                </details>
 
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-top:1.5rem; margin-bottom:0.5rem;">
                     <h4 id="scenes-header" style="margin:0; font-size:0.95rem; display:none;">📋 Timeline Scenes</h4>
@@ -371,6 +392,12 @@
                         <div style="font-weight: 600; color: #f59e0b;" id="queue-position-text">Your job is queued</div>
                         <div style="font-size: 0.82rem; color: var(--text-muted); margin-top: 2px;">Another job is currently running. Your job will start automatically when it finishes.</div>
                     </div>
+                </div>
+
+                <div style="display: flex; gap: 0.4rem; margin-bottom: 0.85rem; flex-wrap: wrap;">
+                    <span id="step-pill-1" class="step-pill active">1. Scenes</span>
+                    <span id="step-pill-2" class="step-pill">2. Voiceover</span>
+                    <span id="step-pill-3" class="step-pill">3. Render Video</span>
                 </div>
 
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;">
@@ -508,6 +535,18 @@
         </div>
 
     </div>
+
+    <!-- In-App Toast Container -->
+    <div id="toast-container"></div>
+
+    <!-- Mobile Bottom Navigation -->
+    <nav id="mobile-bottom-nav">
+        <button type="button" onclick="mobileNavTo('create')">🎬<span>Create</span></button>
+        <button type="button" onclick="mobileNavTo('templates')">⚡<span>Templates</span></button>
+        <button type="button" onclick="mobileNavTo('script')">✍️<span>Script AI</span></button>
+        <button type="button" onclick="mobileNavTo('videos')">📁<span>Videos</span></button>
+    </nav>
+
     <script src="app.js"></script>
 </body>
 </html>
