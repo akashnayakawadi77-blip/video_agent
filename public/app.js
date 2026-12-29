@@ -42,6 +42,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let currentMusicUrl = '';
     let currentJobId = null;
     let pollTimer = null;
+    let lastParsedPrompt = '';
 
     const VOICE_OPTIONS = [
         { value: '', label: '— Same as Narrator —' },
@@ -275,6 +276,7 @@ document.addEventListener('DOMContentLoaded', () => {
             speed: 1.0
         }));
         renderScenes();
+        lastParsedPrompt = prompt;
         return data;
     }
 
@@ -379,9 +381,11 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     // ─── GENERATE VIDEO ──────────────────────────────────────────────────────
-    async function startVideoGeneration() {
-        if (selectedGroups.length === 0) {
-            if (!masterPromptInput.value.trim()) {
+    async function startVideoGeneration(fromScenesTab = false) {
+        const currentPrompt = masterPromptInput.value.trim();
+        const promptChanged = !fromScenesTab && currentPrompt && currentPrompt !== lastParsedPrompt;
+        if (selectedGroups.length === 0 || promptChanged) {
+            if (!currentPrompt) {
                 showToast('Write a prompt or add an image first', 'error');
                 return;
             }
@@ -494,10 +498,10 @@ document.addEventListener('DOMContentLoaded', () => {
         }, 1500);
     }
 
-    generateNowBtn?.addEventListener('click', () => startVideoGeneration());
+    generateNowBtn?.addEventListener('click', () => startVideoGeneration(false));
     renderScenesBtn?.addEventListener('click', () => {
         switchView('create');
-        startVideoGeneration();
+        startVideoGeneration(true);
     });
 
     cancelJobBtn?.addEventListener('click', async () => {

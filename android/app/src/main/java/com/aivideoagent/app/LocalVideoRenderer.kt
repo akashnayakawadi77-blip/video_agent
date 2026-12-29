@@ -7,21 +7,24 @@ import android.media.*
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextPaint
 import android.util.Base64
 import android.util.Log
 import org.json.JSONArray
-import org.json.JSONObject
 import java.io.File
 import java.io.FileInputStream
-import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
 import java.nio.ByteBuffer
 import kotlin.math.max
 import kotlin.math.min
 
 /**
  * On-device hardware-accelerated video renderer using Android MediaCodec + MediaMuxer.
- * Supports multi-scene Ken Burns image animation + WAV/PCM voiceover audio muxing
- * with zero external server required.
+ * Fixes audio/video interleaving by buffering AAC packets until both tracks are added,
+ * and enforces exact 24fps monotonic presentation timestamps.
  */
 object LocalVideoRenderer {
 
@@ -36,6 +39,13 @@ object LocalVideoRenderer {
         val durationSec: Int,
         val motion: String,
         val pcmBytes: ByteArray? // 24kHz 16-bit mono PCM
+    )
+
+    private data class EncodedPacket(
+        val data: ByteArray,
+        val size: Int,
+        val ptsUs: Long,
+        val flags: Int
     )
 
     fun render(
@@ -59,9 +69,18 @@ object LocalVideoRenderer {
             val duration = max(2, min(60, obj.optInt("duration", 5)))
             val motion = obj.optString("motion", "cinematic")
             val imgData = obj.optString("imageBase64", "")
-            val bitmap = decodeBitmap(imgData, width, height) ?: createPlaceholderBitmap(
-                width, height, obj.optString("title", "Scene ${i + 1}")
-            )
+            val imgUrl = obj.optString("imageUrl", "")
+            val title = obj.optString("title", "Scene ${i + 1}")
+
+            onProgress(12 + (i * 8 / max(1, scenesJson.length())), "Loading image for scene ${i + 1}/${scenesJson.length()}...")
+
+            var bitmap = decodeBitmap(imgData, width, height)
+            if (bitmap == null && imgUrl.isNotBlank()) {
+                bitmap = downloadBitmap(imgUrl, width, height)
+            }
+            if (bitmap == null) {
+                bitmap = createPlaceholderBitmap(width, height, title)
+            }
 
             val audioBase64 = obj.optString("audioBase64", "")
             val pcm = if (audioBase64.isNotEmpty()) decodeAudioToPcm24k(audioBase64) else null
@@ -81,14 +100,45 @@ object LocalVideoRenderer {
             onProgress = onProgress
         )
 
-        // Recycle bitmaps
         scenes.forEach { it.bitmap.recycle() }
-
-        // Also save a copy to public Movies/AIVideoAgent/
         saveToGallery(context, outFile)
 
         onProgress(100, "Video ready!")
         return "/output/${outFile.name}"
+    }
+
+    private fun downloadBitmap(imageUrl: String, targetW: Int, targetH: Int): Bitmap? {
+        for (attempt in 1..2) {
+            try {
+                val conn = (URL(imageUrl).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 15_000
+                    readTimeout = 25_000
+                    setRequestProperty("User-Agent", "Mozilla/5.0 (Android) AIVideoAgent/3.0")
+                    instanceFollowRedirects = true
+                }
+                if (conn.responseCode == HttpURLConnection.HTTP_OK) {
+                    val bytes = conn.inputStream.use { it.readBytes() }
+                    conn.disconnect()
+                    if (bytes.size > 1000) {
+                        val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+                        var sampleSize = 1
+                        while (opts.outWidth / sampleSize > targetW * 2 && opts.outHeight / sampleSize > targetH * 2) {
+                            sampleSize *= 2
+                        }
+                        val bmp = BitmapFactory.decodeByteArray(
+                            bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sampleSize }
+                        )
+                        if (bmp != null) return bmp
+                    }
+                } else {
+                    conn.disconnect()
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Image download attempt $attempt failed: ${e.message}")
+            }
+        }
+        return null
     }
 
     private fun decodeBitmap(dataUrlOrBase64: String, targetW: Int, targetH: Int): Bitmap? {
@@ -102,8 +152,9 @@ object LocalVideoRenderer {
             while (opts.outWidth / sampleSize > targetW * 2 && opts.outHeight / sampleSize > targetH * 2) {
                 sampleSize *= 2
             }
-            val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOpts)
+            BitmapFactory.decodeByteArray(
+                bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sampleSize }
+            )
         } catch (e: Exception) {
             Log.w(TAG, "Bitmap decode failed: ${e.message}")
             null
@@ -116,18 +167,24 @@ object LocalVideoRenderer {
         val paint = Paint().apply {
             shader = LinearGradient(
                 0f, 0f, w.toFloat(), h.toFloat(),
-                intArrayOf(0xFF1A0A2E.toInt(), 0xFF311B6B.toInt(), 0xFF0D0A1A.toInt()),
+                intArrayOf(0xFF1A0A2E.toInt(), 0xFF3B1D7A.toInt(), 0xFF0D0A1A.toInt()),
                 null, Shader.TileMode.CLAMP
             )
         }
         canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
-        val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
-            textSize = (w * 0.045f)
-            textAlign = Paint.Align.CENTER
+            textSize = w * 0.042f
             typeface = Typeface.DEFAULT_BOLD
         }
-        canvas.drawText(title.take(36), w / 2f, h / 2f, textPaint)
+        val maxTextW = (w * 0.8f).toInt()
+        val layout = StaticLayout.Builder.obtain(title.take(120), 0, min(title.length, 120), textPaint, maxTextW)
+            .setAlignment(Layout.Alignment.ALIGN_CENTER)
+            .build()
+        canvas.save()
+        canvas.translate((w - maxTextW) / 2f, (h - layout.height) / 2f)
+        layout.draw(canvas)
+        canvas.restore()
         return bmp
     }
 
@@ -135,7 +192,6 @@ object LocalVideoRenderer {
         return try {
             val clean = audioBase64.substringAfter("base64,", audioBase64)
             val raw = Base64.decode(clean, Base64.DEFAULT)
-            // Strip 44-byte RIFF/WAV header if present
             if (raw.size > 44 && raw[0] == 'R'.code.toByte() && raw[1] == 'I'.code.toByte()) {
                 raw.copyOfRange(44, raw.size)
             } else {
@@ -157,6 +213,7 @@ object LocalVideoRenderer {
     ) {
         val totalFrames = scenes.sumOf { it.durationSec * FPS }
         var renderedFrames = 0
+        var encodedVideoFrames = 0L
 
         val videoFormat = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height).apply {
             setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
@@ -189,6 +246,8 @@ object LocalVideoRenderer {
         var audioTrackIndex = -1
         var muxerStarted = false
 
+        // Buffer audio packets until both videoTrackIndex & audioTrackIndex are registered
+        val pendingAudioPackets = mutableListOf<EncodedPacket>()
         val videoBufferInfo = MediaCodec.BufferInfo()
         val audioBufferInfo = MediaCodec.BufferInfo()
 
@@ -196,6 +255,13 @@ object LocalVideoRenderer {
             if (!muxerStarted && videoTrackIndex >= 0 && (!hasAudio || audioTrackIndex >= 0)) {
                 muxer.start()
                 muxerStarted = true
+                // Flush all buffered audio packets in exact timestamp order
+                val writeInfo = MediaCodec.BufferInfo()
+                for (pkt in pendingAudioPackets) {
+                    writeInfo.set(0, pkt.size, pkt.ptsUs, pkt.flags)
+                    muxer.writeSampleData(audioTrackIndex, ByteBuffer.wrap(pkt.data), writeInfo)
+                }
+                pendingAudioPackets.clear()
             }
         }
 
@@ -217,6 +283,10 @@ object LocalVideoRenderer {
                             (videoBufferInfo.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0
                         ) {
                             if (muxerStarted) {
+                                // Enforce exact monotonic 24fps presentation timestamps
+                                val ptsUs = (encodedVideoFrames * 1_000_000L) / FPS
+                                encodedVideoFrames++
+                                videoBufferInfo.presentationTimeUs = ptsUs
                                 buf.position(videoBufferInfo.offset)
                                 buf.limit(videoBufferInfo.offset + videoBufferInfo.size)
                                 muxer.writeSampleData(videoTrackIndex, buf, videoBufferInfo)
@@ -246,10 +316,17 @@ object LocalVideoRenderer {
                         if (buf != null && audioBufferInfo.size > 0 &&
                             (audioBufferInfo.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0
                         ) {
+                            val bytes = ByteArray(audioBufferInfo.size)
+                            buf.position(audioBufferInfo.offset)
+                            buf.get(bytes)
                             if (muxerStarted) {
-                                buf.position(audioBufferInfo.offset)
-                                buf.limit(audioBufferInfo.offset + audioBufferInfo.size)
-                                muxer.writeSampleData(audioTrackIndex, buf, audioBufferInfo)
+                                val writeInfo = MediaCodec.BufferInfo()
+                                writeInfo.set(0, bytes.size, audioBufferInfo.presentationTimeUs, audioBufferInfo.flags)
+                                muxer.writeSampleData(audioTrackIndex, ByteBuffer.wrap(bytes), writeInfo)
+                            } else {
+                                pendingAudioPackets.add(
+                                    EncodedPacket(bytes, bytes.size, audioBufferInfo.presentationTimeUs, audioBufferInfo.flags)
+                                )
                             }
                         }
                         enc.releaseOutputBuffer(outIdx, false)
@@ -260,11 +337,10 @@ object LocalVideoRenderer {
         }
 
         try {
-            // Prepare combined PCM track matching scene durations if audio exists
             if (hasAudio && audioEncoder != null) {
-                onProgress(20, "Encoding voiceover audio...")
+                onProgress(22, "Encoding voiceover audio...")
                 var audioPtsUs = 0L
-                val bytesPerSec = AUDIO_SAMPLE_RATE * 2 // 16-bit mono
+                val bytesPerSec = AUDIO_SAMPLE_RATE * 2
                 for (scene in scenes) {
                     val targetBytes = scene.durationSec * bytesPerSec
                     val scenePcm = ByteArray(targetBytes)
@@ -295,8 +371,6 @@ object LocalVideoRenderer {
                 drainAudio(true)
             }
 
-            // Encode video frames with smooth Ken Burns motion
-            var frameIndexGlobal = 0L
             for ((sceneIdx, scene) in scenes.withIndex()) {
                 val sceneFrames = scene.durationSec * FPS
                 onProgress(
@@ -312,7 +386,6 @@ object LocalVideoRenderer {
                         inputSurface.unlockCanvasAndPost(canvas)
                     }
                     drainVideo(false)
-                    frameIndexGlobal++
                     renderedFrames++
                     if (renderedFrames % FPS == 0) {
                         val pct = 25 + ((renderedFrames * 70) / max(1, totalFrames))

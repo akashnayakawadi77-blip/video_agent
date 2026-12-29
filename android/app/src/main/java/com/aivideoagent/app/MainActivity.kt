@@ -219,6 +219,13 @@ class MainActivity : AppCompatActivity() {
             override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
                 val url = request?.url ?: return null
                 if (url.host == "appassets.androidplatform.net") {
+                    val path = url.path ?: ""
+                    if (path.startsWith("/output/")) {
+                        val file = File(localOutputDir, File(path).name)
+                        if (file.exists()) {
+                            return serveFileWithRange(file, request.requestHeaders["Range"])
+                        }
+                    }
                     return assetLoader.shouldInterceptRequest(url)
                 }
                 return super.shouldInterceptRequest(view, request)
@@ -338,6 +345,41 @@ class MainActivity : AppCompatActivity() {
         timeoutHandler.postDelayed(loadTimeoutRunnable, 30000)
         val headers = mapOf("ngrok-skip-browser-warning" to "true")
         webView.loadUrl(serverUrl, headers)
+    }
+
+    private fun serveFileWithRange(file: File, rangeHeader: String?): WebResourceResponse {
+        val total = file.length()
+        val mime = if (file.extension.equals("mp4", true)) "video/mp4" else "application/octet-stream"
+        if (rangeHeader != null && rangeHeader.startsWith("bytes=")) {
+            val parts = rangeHeader.removePrefix("bytes=").split("-")
+            val start = parts.getOrNull(0)?.toLongOrNull() ?: 0L
+            val end = parts.getOrNull(1)?.toLongOrNull()?.coerceAtMost(total - 1) ?: (total - 1)
+            val len = (end - start + 1).coerceAtLeast(0L)
+            val raf = java.io.RandomAccessFile(file, "r").apply { seek(start) }
+            val stream = object : java.io.InputStream() {
+                var remaining = len
+                override fun read(): Int {
+                    if (remaining <= 0) return -1
+                    remaining--
+                    return raf.read()
+                }
+                override fun read(b: ByteArray, off: Int, l: Int): Int {
+                    if (remaining <= 0) return -1
+                    val n = raf.read(b, off, minOf(l.toLong(), remaining).toInt())
+                    if (n > 0) remaining -= n
+                    return n
+                }
+                override fun close() = raf.close()
+            }
+            val headers = mapOf(
+                "Accept-Ranges" to "bytes",
+                "Content-Range" to "bytes $start-$end/$total",
+                "Content-Length" to len.toString()
+            )
+            return WebResourceResponse(mime, null, 206, "Partial Content", headers, stream)
+        }
+        val headers = mapOf("Accept-Ranges" to "bytes", "Content-Length" to total.toString())
+        return WebResourceResponse(mime, null, 200, "OK", headers, file.inputStream())
     }
 
     private fun isNetworkAvailable(): Boolean {

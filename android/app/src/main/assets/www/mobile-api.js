@@ -204,18 +204,12 @@
                     for (const idx of indices) {
                         if (fileDataUrls[idx]) { imgBase64 = fileDataUrls[idx]; break; }
                     }
-                    // If no image uploaded (Auto-Pilot / Master Prompt), generate scene image from visual prompt
+                    // If no image uploaded, let native Kotlin LocalVideoRenderer download AI image from prompt
+                    let imageUrl = '';
                     if (!imgBase64 && grp.prompt) {
-                        try {
-                            const imgUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(grp.prompt)}?width=1280&height=720&nologo=true`;
-                            const imgRes = await rawFetch(imgUrl);
-                            if (imgRes.ok) {
-                                const blob = await imgRes.blob();
-                                imgBase64 = await fileToDataUrl(blob);
-                            }
-                        } catch (imgErr) {
-                            console.warn('[Standalone ImageGen]', imgErr.message);
-                        }
+                        const w = aspectRatio === '9:16' ? 720 : (aspectRatio === '1:1' ? 1080 : 1280);
+                        const h = aspectRatio === '9:16' ? 1280 : (aspectRatio === '1:1' ? 1080 : 720);
+                        imageUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(grp.prompt)}?width=${w}&height=${h}&nologo=true`;
                     }
 
                     const duration = parseInt(grp.duration) || 5;
@@ -233,6 +227,7 @@
                         duration,
                         motion: grp.motion || 'cinematic',
                         imageBase64: imgBase64,
+                        imageUrl,
                         audioBase64
                     });
                 }
