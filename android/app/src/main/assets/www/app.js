@@ -11,7 +11,7 @@ document.addEventListener('DOMContentLoaded', () => {
             episodes: [
                 { id: 'ep1', num: 1, title: 'Fired in the Rain', url: '/samples/ep1.mp4', locked: false, likes: 1420 },
                 { id: 'ep2', num: 2, title: 'The Boardroom Shock', url: '/samples/ep2.mp4', locked: false, likes: 980 },
-                { id: 'ep3', num: 3, title: 'Chairman Returns', url: '/samples/ep3.mp4', locked: true, cost: 20, likes: 2150 }
+                { id: 'ep3', num: 3, title: 'Chairman Returns', url: '/samples/ep3.mp4', locked: false, likes: 2150 }
             ]
         },
         {
@@ -23,7 +23,7 @@ document.addEventListener('DOMContentLoaded', () => {
             isAI: false,
             episodes: [
                 { id: 'm1', num: 1, title: 'Midnight Contract', url: '/samples/ep2.mp4', locked: false, likes: 890 },
-                { id: 'm2', num: 2, title: 'The Secret Ring', url: '/samples/ep1.mp4', locked: true, cost: 20, likes: 1120 }
+                { id: 'm2', num: 2, title: 'The Secret Ring', url: '/samples/ep1.mp4', locked: false, likes: 1120 }
             ]
         },
         {
@@ -35,7 +35,7 @@ document.addEventListener('DOMContentLoaded', () => {
             isAI: false,
             episodes: [
                 { id: 's1', num: 1, title: 'The Missing File', url: '/samples/ep3.mp4', locked: false, likes: 640 },
-                { id: 's2', num: 2, title: 'Midnight Call', url: '/samples/ep1.mp4', locked: true, cost: 20, likes: 770 }
+                { id: 's2', num: 2, title: 'Midnight Call', url: '/samples/ep1.mp4', locked: false, likes: 770 }
             ]
         }
     ];
@@ -267,26 +267,17 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!feed) return;
 
         feed.innerHTML = series.episodes.map((ep, idx) => {
-            const isLocked = ep.locked && !unlockedEps.includes(ep.id);
             const isLiked = likedEps.includes(ep.id);
             const isSaved = myList.includes(series.id);
             return `
                 <div class="feed-slide" data-ep-index="${idx}" data-ep-id="${ep.id}">
-                    <video class="feed-video" src="${isLocked ? '' : ep.url}" loop playsinline controls preload="metadata"></video>
-                    ${isLocked ? `
-                        <div class="lock-overlay">
-                            <div style="font-size:2.5rem;">🔒</div>
-                            <h3>Episode ${ep.num}: ${ep.title}</h3>
-                            <p class="hint">Unlock with Coins or watch a quick free ad</p>
-                            <button type="button" class="btn-primary" style="flex:0 0 auto; padding:0.75rem 1.4rem;" onclick="window.rsUnlockEpisode('${series.id}', '${ep.id}', ${ep.cost || 20})">🪙 Unlock (${ep.cost || 20} Coins)</button>
-                            <button type="button" class="pill-btn" onclick="window.rsUnlockFreeAd('${series.id}', '${ep.id}')">📺 Watch Free Ad to Unlock</button>
-                        </div>
-                    ` : ''}
+                    <video class="feed-video" src="${ep.url}" loop playsinline controls preload="auto"></video>
                     <div class="feed-overlay-bottom">
                         <h3>${series.title} • Ep ${ep.num}/${series.episodes.length}</h3>
                         <p>${ep.title} — ${series.description}</p>
                     </div>
                     <div class="feed-rail">
+                        <button type="button" class="rail-btn" onclick="window.rsToggleMute(this)">🔊<span>Sound</span></button>
                         <button type="button" class="rail-btn" onclick="window.rsToggleLike('${ep.id}', this)">${isLiked ? '❤️' : '🤍'}<span>${(ep.likes || 0) + (isLiked ? 1 : 0)}</span></button>
                         <button type="button" class="rail-btn" onclick="window.rsToggleMyList('${series.id}'); window.rsRefreshPlayer();">${isSaved ? '🔖' : '➕'}<span>List</span></button>
                         <button type="button" class="rail-btn" onclick="window.rsOpenEpDrawer('${series.id}')">📑<span>Eps</span></button>
@@ -324,6 +315,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
         Array.from(feed.children).forEach(slide => observer.observe(slide));
     }
+
+    window.rsToggleMute = function (btn) {
+        const vid = btn.closest('.feed-slide')?.querySelector('.feed-video');
+        if (!vid) return;
+        vid.muted = !vid.muted;
+        btn.innerHTML = vid.muted ? '🔇<span>Muted</span>' : '🔊<span>Sound</span>';
+        if (vid.paused) vid.play().catch(() => {});
+    };
 
     window.rsRefreshPlayer = () => renderVerticalPlayer(activeSeriesId, activeEpIndex);
 

@@ -206,14 +206,12 @@ class MainActivity : AppCompatActivity() {
 
         val localOutputDir = File(filesDir, "output").apply { mkdirs() }
         val localSamplesDir = File(filesDir, "samples").apply { mkdirs() }
-        // Copy bundled sample MP4s once so they can be streamed with HTTP 206 Range headers
+        // Sync bundled sample MP4s so updated voiced episodes replace older silent ones
         try {
             assets.list("www/samples")?.forEach { name ->
                 val target = File(localSamplesDir, name)
-                if (!target.exists()) {
-                    assets.open("www/samples/$name").use { inp ->
-                        target.outputStream().use { out -> inp.copyTo(out) }
-                    }
+                assets.open("www/samples/$name").use { inp ->
+                    target.outputStream().use { out -> inp.copyTo(out) }
                 }
             }
         } catch (_: Exception) {}
