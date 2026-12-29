@@ -152,13 +152,9 @@ class MainActivity : AppCompatActivity() {
     // ─── Immersive Mode ─────────────────────────────────────────────────
 
     private fun setupImmersiveMode() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            window.insetsController?.let {
-                it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            }
-        }
-        window.statusBarColor = 0xFF0D0A1A.toInt()
-        window.navigationBarColor = 0xFF0D0A1A.toInt()
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, true)
+        window.statusBarColor = 0xFF0B0914.toInt()
+        window.navigationBarColor = 0xFF0B0914.toInt()
     }
 
     // ─── Permissions ────────────────────────────────────────────────────
@@ -209,6 +205,19 @@ class MainActivity : AppCompatActivity() {
         webView.addJavascriptInterface(WebAppInterface(this), "AndroidBridge")
 
         val localOutputDir = File(filesDir, "output").apply { mkdirs() }
+        val localSamplesDir = File(filesDir, "samples").apply { mkdirs() }
+        // Copy bundled sample MP4s once so they can be streamed with HTTP 206 Range headers
+        try {
+            assets.list("www/samples")?.forEach { name ->
+                val target = File(localSamplesDir, name)
+                if (!target.exists()) {
+                    assets.open("www/samples/$name").use { inp ->
+                        target.outputStream().use { out -> inp.copyTo(out) }
+                    }
+                }
+            }
+        } catch (_: Exception) {}
+
         val assetLoader = WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
             .addPathHandler("/output/", WebViewAssetLoader.InternalStoragePathHandler(this, localOutputDir))
@@ -222,6 +231,12 @@ class MainActivity : AppCompatActivity() {
                     val path = url.path ?: ""
                     if (path.startsWith("/output/")) {
                         val file = File(localOutputDir, File(path).name)
+                        if (file.exists()) {
+                            return serveFileWithRange(file, request.requestHeaders["Range"])
+                        }
+                    }
+                    if (path.startsWith("/samples/") || path.startsWith("/assets/www/samples/")) {
+                        val file = File(localSamplesDir, File(path).name)
                         if (file.exists()) {
                             return serveFileWithRange(file, request.requestHeaders["Range"])
                         }

@@ -9,9 +9,9 @@ document.addEventListener('DOMContentLoaded', () => {
             description: 'Fired by his arrogant boss, Aarav reveals he secretly owns the entire tech empire.',
             isAI: false,
             episodes: [
-                { id: 'ep1', num: 1, title: 'Fired in the Rain', url: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4', locked: false, likes: 1420 },
-                { id: 'ep2', num: 2, title: 'The Boardroom Shock', url: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4', locked: false, likes: 980 },
-                { id: 'ep3', num: 3, title: 'Chairman Returns', url: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerFun.mp4', locked: true, cost: 20, likes: 2150 }
+                { id: 'ep1', num: 1, title: 'Fired in the Rain', url: '/samples/ep1.mp4', locked: false, likes: 1420 },
+                { id: 'ep2', num: 2, title: 'The Boardroom Shock', url: '/samples/ep2.mp4', locked: false, likes: 980 },
+                { id: 'ep3', num: 3, title: 'Chairman Returns', url: '/samples/ep3.mp4', locked: true, cost: 20, likes: 2150 }
             ]
         },
         {
@@ -22,8 +22,8 @@ document.addEventListener('DOMContentLoaded', () => {
             description: 'A one-year marriage contract turns into a dangerous love triangle at Marine Drive.',
             isAI: false,
             episodes: [
-                { id: 'm1', num: 1, title: 'Midnight Contract', url: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerJoy.mp4', locked: false, likes: 890 },
-                { id: 'm2', num: 2, title: 'The Secret Ring', url: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerMeltdowns.mp4', locked: true, cost: 20, likes: 1120 }
+                { id: 'm1', num: 1, title: 'Midnight Contract', url: '/samples/ep2.mp4', locked: false, likes: 890 },
+                { id: 'm2', num: 2, title: 'The Secret Ring', url: '/samples/ep1.mp4', locked: true, cost: 20, likes: 1120 }
             ]
         },
         {
@@ -34,8 +34,8 @@ document.addEventListener('DOMContentLoaded', () => {
             description: 'An investigative journalist uncovers a high-stakes conspiracy in the hills.',
             isAI: false,
             episodes: [
-                { id: 's1', num: 1, title: 'The Missing File', url: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/WeAreGoingOnBullrun.mp4', locked: false, likes: 640 },
-                { id: 's2', num: 2, title: 'Midnight Call', url: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/SubaruOutbackOnStreetAndDirt.mp4', locked: true, cost: 20, likes: 770 }
+                { id: 's1', num: 1, title: 'The Missing File', url: '/samples/ep3.mp4', locked: false, likes: 640 },
+                { id: 's2', num: 2, title: 'Midnight Call', url: '/samples/ep1.mp4', locked: true, cost: 20, likes: 770 }
             ]
         }
     ];
@@ -298,7 +298,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // Scroll to requested episode & auto-play visible slide
         const targetSlide = feed.children[startEpIdx];
-        if (targetSlide) targetSlide.scrollIntoView();
+        if (targetSlide) {
+            targetSlide.scrollIntoView();
+            const firstVid = targetSlide.querySelector('.feed-video');
+            if (firstVid && firstVid.src) {
+                firstVid.play().catch(() => {
+                    firstVid.muted = true;
+                    firstVid.play().catch(() => {});
+                });
+            }
+        }
 
         const observer = new IntersectionObserver((entries) => {
             entries.forEach(entry => {

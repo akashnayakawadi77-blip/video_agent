@@ -121,8 +121,9 @@ body {
     margin-bottom: 0.4rem;
     width: fit-content;
 }
-.hero-card h2 { font-size: 1.3rem; margin-bottom: 0.25rem; }
+.hero-card h2 { font-size: 1.3rem; margin-bottom: 0.25rem; color: #fff; }
 .hero-card p { font-size: 0.82rem; color: #d1d5db; margin-bottom: 0.75rem; }
+.hero-card .pill-btn { color: #fff; }
 
 .section-block { margin-bottom: 1.25rem; }
 .section-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.65rem; }
