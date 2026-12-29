@@ -39,6 +39,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     let selectedGroups = [];
     let pendingFiles = [];
+    let characterVoiceMap = {};
     let currentMusicUrl = '';
     let currentJobId = null;
     let pollTimer = null;
@@ -265,16 +266,32 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!data.scenes || !data.scenes.length) throw new Error('Could not parse scenes from prompt.');
 
         const voiceMap = data.characterVoiceMap || {};
-        selectedGroups = data.scenes.map((s, idx) => ({
-            id: Date.now() + idx,
-            files: pendingFiles[idx] ? [pendingFiles[idx]] : [],
-            prompt: s.visualPrompt || s.sceneTitle || `Scene ${idx + 1}`,
-            script: s.voiceoverScript || '',
-            duration: parseInt(s.duration) || 5,
-            voiceName: voiceMap[s.character] || globalVoiceSelect.value || '',
-            motion: 'cinematic',
-            speed: 1.0
-        }));
+        characterVoiceMap = { ...voiceMap };
+        selectedGroups = data.scenes.map((s, idx) => {
+            const rawDialogues = Array.isArray(s.dialogues) && s.dialogues.length > 0
+                ? s.dialogues.map(d => ({
+                    character: d.character || 'Narrator',
+                    line: d.line || '',
+                    voiceName: voiceMap[d.character] || globalVoiceSelect.value || ''
+                }))
+                : (s.voiceoverScript ? [{
+                    character: s.character || 'Narrator',
+                    line: s.voiceoverScript,
+                    voiceName: voiceMap[s.character] || globalVoiceSelect.value || ''
+                }] : []);
+            return {
+                id: Date.now() + idx,
+                files: pendingFiles[idx] ? [pendingFiles[idx]] : [],
+                prompt: s.visualPrompt || s.sceneTitle || `Scene ${idx + 1}`,
+                script: rawDialogues.map(d => d.line).join(' '),
+                dialogues: rawDialogues,
+                duration: parseInt(s.duration) || 5,
+                voiceName: rawDialogues[0]?.voiceName || globalVoiceSelect.value || '',
+                motion: s.motion || 'cinematic',
+                speed: 1.0
+            };
+        });
+        renderCharacterVoices();
         renderScenes();
         lastParsedPrompt = prompt;
         return data;
@@ -296,6 +313,47 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
+    // ─── RENDER CHARACTER CAST VOICES ────────────────────────────────────────
+    function renderCharacterVoices() {
+        const card = document.getElementById('character-voices-card');
+        const list = document.getElementById('character-voices-list');
+        if (!card || !list) return;
+
+        const chars = Object.keys(characterVoiceMap);
+        if (chars.length === 0) {
+            card.style.display = 'none';
+            list.innerHTML = '';
+            return;
+        }
+        card.style.display = 'block';
+        list.innerHTML = '';
+        chars.forEach(charName => {
+            const row = document.createElement('div');
+            row.style.cssText = 'display:flex; gap:0.5rem; align-items:center;';
+            const opts = VOICE_OPTIONS.filter(v => v.value !== '').map(v =>
+                `<option value="${v.value}" ${characterVoiceMap[charName] === v.value ? 'selected' : ''}>${v.label}</option>`
+            ).join('');
+            row.innerHTML = `
+                <span style="min-width:95px; font-weight:600; font-size:0.85rem; color:#c4b5fd;">🎭 ${charName}</span>
+                <select class="cast-voice-sel" style="flex:1;">${opts}</select>
+            `;
+            row.querySelector('.cast-voice-sel').addEventListener('change', (e) => {
+                const newVoice = e.target.value;
+                characterVoiceMap[charName] = newVoice;
+                selectedGroups.forEach(g => {
+                    if (Array.isArray(g.dialogues)) {
+                        g.dialogues.forEach(d => {
+                            if (d.character === charName) d.voiceName = newVoice;
+                        });
+                    }
+                });
+                renderScenes();
+                showToast(`Updated ${charName}'s voice across all scenes`, 'success');
+            });
+            list.appendChild(row);
+        });
+    }
+
     // ─── RENDER SCENES LIST ──────────────────────────────────────────────────
     function renderScenes() {
         if (scenesBadge) scenesBadge.textContent = String(selectedGroups.length);
@@ -304,6 +362,11 @@ document.addEventListener('DOMContentLoaded', () => {
         filesList.innerHTML = '';
 
         selectedGroups.forEach((group, idx) => {
+            if (!Array.isArray(group.dialogues)) {
+                group.dialogues = group.script
+                    ? [{ character: 'Narrator', line: group.script, voiceName: group.voiceName || '' }]
+                    : [];
+            }
             const card = document.createElement('div');
             card.className = 'scene-card';
 
@@ -311,10 +374,6 @@ document.addEventListener('DOMContentLoaded', () => {
             const thumbHtml = file && file.type.startsWith('image/')
                 ? `<img src="${URL.createObjectURL(file)}" class="scene-thumb">`
                 : `<div class="scene-thumb" style="display:flex;align-items:center;justify-content:center;font-size:1.4rem;">🎬</div>`;
-
-            const voiceOpts = VOICE_OPTIONS.map(v =>
-                `<option value="${v.value}" ${group.voiceName === v.value ? 'selected' : ''}>${v.label}</option>`
-            ).join('');
 
             card.innerHTML = `
                 <div style="display:flex; gap:0.75rem; align-items:center;">
@@ -331,9 +390,9 @@ document.addEventListener('DOMContentLoaded', () => {
                         <input type="text" class="sc-prompt" value="${(group.prompt || '').replace(/"/g, '&quot;')}" placeholder="Visual description...">
                     </div>
                 </div>
-                <textarea rows="2" class="sc-script" placeholder="Voiceover line for this scene...">${group.script || ''}</textarea>
+                <div class="sc-dialogues" style="display:flex; flex-direction:column; gap:0.45rem;"></div>
                 <div class="grid-2">
-                    <select class="sc-voice">${voiceOpts}</select>
+                    <button type="button" class="pill-btn sc-add-line">+ Add Dialogue</button>
                     <select class="sc-motion">
                         <option value="cinematic" ${group.motion === 'cinematic' ? 'selected' : ''}>🎬 Cinematic Drift</option>
                         <option value="zoom_in" ${group.motion === 'zoom_in' ? 'selected' : ''}>🔍 Zoom In</option>
@@ -344,10 +403,41 @@ document.addEventListener('DOMContentLoaded', () => {
                 </div>
             `;
 
+            const dlgWrap = card.querySelector('.sc-dialogues');
+            group.dialogues.forEach((d, dIdx) => {
+                const lineBox = document.createElement('div');
+                lineBox.style.cssText = 'background:rgba(255,255,255,0.04); border:1px solid var(--border-color); border-radius:8px; padding:0.5rem; display:flex; flex-direction:column; gap:0.35rem;';
+                const voiceOpts = VOICE_OPTIONS.map(v =>
+                    `<option value="${v.value}" ${(d.voiceName || '') === v.value ? 'selected' : ''}>${v.label}</option>`
+                ).join('');
+                lineBox.innerHTML = `
+                    <div style="display:flex; gap:0.35rem; align-items:center;">
+                        <input type="text" class="dl-char" value="${(d.character || 'Narrator').replace(/"/g, '&quot;')}" placeholder="Character" style="width:95px; padding:0.3rem 0.5rem; font-size:0.8rem; font-weight:600;">
+                        <select class="dl-voice" style="flex:1; padding:0.3rem 0.4rem; font-size:0.8rem;">${voiceOpts}</select>
+                        <button type="button" class="pill-btn danger dl-del" style="padding:0.2rem 0.45rem; min-height:28px;">✕</button>
+                    </div>
+                    <textarea rows="2" class="dl-line" placeholder="Dialogue line..." style="padding:0.45rem; font-size:0.85rem;">${d.line || ''}</textarea>
+                `;
+                lineBox.querySelector('.dl-char').addEventListener('input', (e) => { d.character = e.target.value; });
+                lineBox.querySelector('.dl-voice').addEventListener('change', (e) => { d.voiceName = e.target.value; });
+                lineBox.querySelector('.dl-line').addEventListener('input', (e) => {
+                    d.line = e.target.value;
+                    group.script = group.dialogues.map(x => x.line).join(' ');
+                });
+                lineBox.querySelector('.dl-del').addEventListener('click', () => {
+                    group.dialogues.splice(dIdx, 1);
+                    group.script = group.dialogues.map(x => x.line).join(' ');
+                    renderScenes();
+                });
+                dlgWrap.appendChild(lineBox);
+            });
+
+            card.querySelector('.sc-add-line').addEventListener('click', () => {
+                group.dialogues.push({ character: 'Speaker', line: '', voiceName: globalVoiceSelect.value || '' });
+                renderScenes();
+            });
             card.querySelector('.sc-dur').addEventListener('change', (e) => { group.duration = parseInt(e.target.value) || 5; });
             card.querySelector('.sc-prompt').addEventListener('input', (e) => { group.prompt = e.target.value; });
-            card.querySelector('.sc-script').addEventListener('input', (e) => { group.script = e.target.value; });
-            card.querySelector('.sc-voice').addEventListener('change', (e) => { group.voiceName = e.target.value; });
             card.querySelector('.sc-motion').addEventListener('change', (e) => { group.motion = e.target.value; });
             card.querySelector('.sc-del').addEventListener('click', () => {
                 selectedGroups.splice(idx, 1);
@@ -364,6 +454,7 @@ document.addEventListener('DOMContentLoaded', () => {
             files: [],
             prompt: '',
             script: '',
+            dialogues: [{ character: 'Narrator', line: '', voiceName: '' }],
             duration: 5,
             voiceName: '',
             motion: 'cinematic',
@@ -375,7 +466,9 @@ document.addEventListener('DOMContentLoaded', () => {
     clearAllScenesBtn?.addEventListener('click', () => {
         selectedGroups = [];
         pendingFiles = [];
+        characterVoiceMap = {};
         if (attachedMediaInfo) attachedMediaInfo.style.display = 'none';
+        renderCharacterVoices();
         renderScenes();
         showToast('Scenes cleared');
     });
@@ -418,6 +511,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 id: g.id,
                 prompt: g.prompt,
                 script: g.script || '',
+                dialogues: g.dialogues || [],
                 voiceName: g.voiceName || '',
                 speed: g.speed || 1.0,
                 duration: g.duration || 5,

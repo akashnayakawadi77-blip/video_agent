@@ -78,8 +78,8 @@
         if (!key) throw new Error('Gemini API key not configured.');
         const profile = GEMINI_VOICE_PROFILES[voiceName];
         const isFemale = /Jenny|Aria|Ana|Michelle|Sonia|Mia|Natasha|Clara|Emily/i.test(voiceName || '');
-        const geminiVoice = profile ? profile.geminiVoice : (isFemale ? 'Kore' : 'Puck');
-        const style = profile ? profile.stylePrompt : 'Speak naturally and clearly.';
+        const geminiVoice = profile ? profile.geminiVoice : (isFemale ? (/Aria|Sonia/i.test(voiceName) ? 'Aoede' : 'Kore') : (/Guy|Ryan/i.test(voiceName) ? 'Fenrir' : 'Puck'));
+        const style = profile ? profile.stylePrompt : (isFemale ? 'Speak in a natural, expressive female voice.' : 'Speak in a natural, clear male voice.');
 
         const res = await rawFetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${key}`, {
             method: 'POST',
@@ -163,7 +163,19 @@
 
             if (urlStr === '/api/parse-prompt' && method === 'POST') {
                 const { masterPrompt } = JSON.parse(init.body);
-                const prompt = `Parse this video prompt into scenes JSON:\n"${masterPrompt}"\nReturn ONLY JSON: {"scenes":[{"sceneTitle":"...","voiceoverScript":"...","visualPrompt":"...","character":"Narrator","duration":6}],"characterVoiceMap":{"Narrator":"gemini-mr-aditya"},"soundtrackMood":"cinematic","subtitlesEnabled":true,"subtitleColor":"white","subtitlePosition":"bottom"}`;
+                const prompt = `You are a video director AI. Parse this prompt into scenes and multi-character dialogues.
+Prompt: "${masterPrompt}"
+
+Available voices:
+- Maharashtrian Young Male (20-35): gemini-mr-aarav (22, energetic), gemini-mr-rohan (26, warm), gemini-mr-aditya (28, confident), gemini-mr-siddharth (31, deep), gemini-mr-omkar (34, calm)
+- Global Male: en-US-ChristopherNeural (professional), en-US-GuyNeural (energetic), en-GB-RyanNeural (UK)
+- Female: en-US-JennyNeural (clear), en-US-AriaNeural (expressive), en-GB-SoniaNeural (UK bright)
+
+Rules:
+1. If multiple characters speak in one scene, list each spoken line in "dialogues": [{"character":"Name","line":"exact words"}].
+2. Assign each unique character a consistent voice ID in "characterVoiceMap" matching their gender/age/tone (female characters MUST get female voices).
+3. Return ONLY valid JSON:
+{"scenes":[{"sceneTitle":"...","visualPrompt":"detailed visual prompt","duration":6,"motion":"cinematic","dialogues":[{"character":"Narrator","line":"..."}]}],"characterVoiceMap":{"Narrator":"gemini-mr-aditya"},"soundtrackMood":"cinematic","subtitlesEnabled":true,"subtitleColor":"white","subtitlePosition":"bottom"}`;
                 const txt = await callGemini(prompt, true);
                 return jsonResponse(JSON.parse(txt.replace(/```json|```/g, '').trim()));
             }
@@ -213,22 +225,31 @@
                     }
 
                     const duration = parseInt(grp.duration) || 5;
-                    const script = (grp.script || grp.voiceoverScript || '').trim();
-                    let audioBase64 = '';
-                    if (script) {
+                    const dialogues = Array.isArray(grp.dialogues) && grp.dialogues.length > 0
+                        ? grp.dialogues.filter(d => d && (d.line || '').trim())
+                        : ((grp.script || grp.voiceoverScript || '').trim()
+                            ? [{ character: 'Narrator', line: (grp.script || grp.voiceoverScript).trim(), voiceName: grp.voiceName || globalVoice }]
+                            : []);
+
+                    const audioClips = [];
+                    for (const d of dialogues) {
                         try {
-                            audioBase64 = await synthesizeVoiceBase64(script, grp.voiceName || globalVoice);
+                            const v = (d.voiceName && d.voiceName.trim()) ? d.voiceName : (grp.voiceName || globalVoice);
+                            const wav = await synthesizeVoiceBase64(d.line.trim(), v);
+                            if (wav) audioClips.push(wav);
                         } catch (ttsErr) {
                             console.warn('[Standalone TTS]', ttsErr.message);
                         }
                     }
+
                     scenes.push({
                         title: grp.sceneTitle || grp.prompt || `Scene ${g + 1}`,
                         duration,
                         motion: grp.motion || 'cinematic',
                         imageBase64: imgBase64,
                         imageUrl,
-                        audioBase64
+                        audioBase64: audioClips[0] || '',
+                        audioClips
                     });
                 }
 

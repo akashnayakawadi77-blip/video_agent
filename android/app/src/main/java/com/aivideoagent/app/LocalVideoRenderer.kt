@@ -66,7 +66,7 @@ object LocalVideoRenderer {
         val scenes = mutableListOf<SceneInput>()
         for (i in 0 until scenesJson.length()) {
             val obj = scenesJson.getJSONObject(i)
-            val duration = max(2, min(60, obj.optInt("duration", 5)))
+            var duration = max(2, min(60, obj.optInt("duration", 5)))
             val motion = obj.optString("motion", "cinematic")
             val imgData = obj.optString("imageBase64", "")
             val imgUrl = obj.optString("imageUrl", "")
@@ -82,8 +82,31 @@ object LocalVideoRenderer {
                 bitmap = createPlaceholderBitmap(width, height, title)
             }
 
-            val audioBase64 = obj.optString("audioBase64", "")
-            val pcm = if (audioBase64.isNotEmpty()) decodeAudioToPcm24k(audioBase64) else null
+            // Support multi-character audioClips array (with 0.25s pause between speakers)
+            val clipsArray = obj.optJSONArray("audioClips")
+            val pcm: ByteArray? = if (clipsArray != null && clipsArray.length() > 0) {
+                val outStream = java.io.ByteArrayOutputStream()
+                val pauseBytes = ByteArray((AUDIO_SAMPLE_RATE * 2) / 4) // 0.25s silence
+                for (c in 0 until clipsArray.length()) {
+                    val clipB64 = clipsArray.optString(c, "")
+                    val clipPcm = if (clipB64.isNotEmpty()) decodeAudioToPcm24k(clipB64) else null
+                    if (clipPcm != null && clipPcm.isNotEmpty()) {
+                        if (outStream.size() > 0) outStream.write(pauseBytes)
+                        outStream.write(clipPcm)
+                    }
+                }
+                val combined = outStream.toByteArray()
+                if (combined.isNotEmpty()) combined else null
+            } else {
+                val audioBase64 = obj.optString("audioBase64", "")
+                if (audioBase64.isNotEmpty()) decodeAudioToPcm24k(audioBase64) else null
+            }
+
+            // Auto-extend scene duration if multi-character audio exceeds requested duration
+            if (pcm != null && pcm.isNotEmpty()) {
+                val audioSec = kotlin.math.ceil(pcm.size.toDouble() / (AUDIO_SAMPLE_RATE * 2)).toInt() + 1
+                if (audioSec > duration) duration = min(60, audioSec)
+            }
             scenes.add(SceneInput(bitmap, duration, motion, pcm))
         }
 

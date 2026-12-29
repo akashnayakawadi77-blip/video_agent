@@ -939,7 +939,8 @@ RULES:
 1. Break the prompt into individual scenes.
 2. For each scene, extract:
    - "sceneTitle": A 2-5 word title
-   - "voiceoverScript": The exact narration text for this scene. If the user wrote dialog in quotes, use that. If not, write natural narration based on the scene.
+   - "dialogues": Array of spoken turns in this scene: [{"character": "Name", "line": "exact words"}]. If multiple characters speak in one scene, include all of them in order!
+   - "voiceoverScript": Combined narration text for this scene. If the user wrote dialog in quotes, use that. If not, write natural narration based on the scene.
    - "visualPrompt": A detailed image/video generation prompt describing what should be shown (camera angle, lighting, mood, setting, action)
    - "character": The name or role of who is speaking (e.g. "Narrator", "Hero", "Girl", "Villain", "Old Man"). Use "Narrator" for generic narration.
    - "voiceGender": "male" or "female" based on the character
@@ -1107,14 +1108,50 @@ async function processVideos(jobId, files, videoEngine, aspectRatio, voiceName, 
             let targetGroupDuration = null;
             const userRequestedDuration = parseInt(group.duration) || 0; // User's explicit duration choice
             
-            if (script) {
+            const dialoguesList = Array.isArray(group.dialogues) && group.dialogues.length > 0
+                ? group.dialogues.filter(d => d && (d.line || '').trim())
+                : [];
+
+            if (dialoguesList.length > 1) {
+                try {
+                    const partPaths = [];
+                    for (let dIdx = 0; dIdx < dialoguesList.length; dIdx++) {
+                        const dlg = dialoguesList[dIdx];
+                        const partOut = path.join(tempDir, `tts_${jobId}_g${g}_d${dIdx}.mp3`);
+                        const dlgVoice = (dlg.voiceName && dlg.voiceName.trim()) ? dlg.voiceName : ((group.voiceName && group.voiceName.trim()) ? group.voiceName : voiceName);
+                        await synthesizeSpeech(dlg.line.trim(), dlgVoice, partOut);
+                        partPaths.push(partOut);
+                    }
+                    audioPath = path.join(tempDir, `tts_${jobId}_g${g}.mp3`);
+                    const listFile = path.join(tempDir, `tts_concat_${jobId}_g${g}.txt`);
+                    fs.writeFileSync(listFile, partPaths.map(p => `file '${p.replace(/\\/g, '/')}'`).join('\n'));
+                    await new Promise((resolve, reject) => {
+                        ffmpeg()
+                            .input(listFile)
+                            .inputOptions(['-f', 'concat', '-safe', '0'])
+                            .audioCodec('libmp3lame')
+                            .save(audioPath)
+                            .on('end', resolve)
+                            .on('error', reject);
+                    });
+                } catch (multiErr) {
+                    console.warn('[Multi-Character TTS]', multiErr.message);
+                }
+            } else if (script) {
                 try {
                     let cleanScript = script.replace(/^(Voiceover|Voice over|Narrator|Audio|Speaker)[\s]*:[\s]*/i, '').trim();
                     audioPath = path.join(tempDir, `tts_${jobId}_g${g}.mp3`);
                     
                     // Use per-scene voice if set, otherwise fall back to global voice
-                    const sceneVoice = (group.voiceName && group.voiceName.trim()) ? group.voiceName : voiceName;
+                    const sceneVoice = (dialoguesList[0]?.voiceName && dialoguesList[0].voiceName.trim())
+                        ? dialoguesList[0].voiceName
+                        : ((group.voiceName && group.voiceName.trim()) ? group.voiceName : voiceName);
                     await synthesizeSpeech(cleanScript, sceneVoice, audioPath);
+                } catch (e) { /* handled below */ }
+            }
+
+            if (audioPath && fs.existsSync(audioPath)) {
+                try {
                     
                     // Get TTS audio duration
                     let ttsDuration = 0;
