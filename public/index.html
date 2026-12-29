@@ -3,78 +3,125 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>AI Video Agent</title>
+    <title>ReelShort AI — Vertical Micro-Dramas</title>
     <link rel="icon" type="image/png" href="logo.png">
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <div class="background-mesh"></div>
-
-    <div class="app-container">
-        <!-- Compact Header -->
-        <header class="top-bar">
-            <div class="brand">
-                <img src="logo.png" alt="Logo" class="brand-logo">
-                <div>
-                    <h1>AI Video Agent</h1>
-                    <p class="brand-sub">Create AI Videos in Seconds</p>
-                </div>
+    <!-- VIEW 1: HOME (ReelShort Discover Feed) -->
+    <section id="view-home" class="view-panel active">
+        <header class="rs-header">
+            <div class="rs-brand">
+                <img src="logo.png" alt="Logo" class="rs-logo">
+                <span class="rs-title">ReelShort <span class="rs-badge">AI</span></span>
             </div>
-            <div class="top-actions">
-                <button id="theme-toggle" class="icon-btn" title="Toggle theme">🌙</button>
-                <button id="settings-btn" class="icon-btn" title="Settings">⚙️</button>
+            <div class="rs-header-right">
+                <button type="button" id="coin-pill-btn" class="coin-pill">🪙 <span id="coin-balance">120</span></button>
+                <button type="button" id="settings-btn" class="icon-btn" title="Settings">⚙️</button>
             </div>
         </header>
 
-        <!-- Desktop Top Tabs (hidden on mobile; mobile uses bottom nav) -->
-        <nav class="desktop-tabs">
-            <button type="button" class="nav-tab active" data-view="create">✨ Create</button>
-            <button type="button" class="nav-tab" data-view="scenes">🎞️ Scenes <span id="scenes-badge" class="badge">0</span></button>
-            <button type="button" class="nav-tab" data-view="videos">📁 My Videos</button>
-        </nav>
+        <!-- Search & Genre Chips -->
+        <div class="rs-search-bar">
+            <input type="text" id="home-search-input" placeholder="🔍 Search dramas, genres, or your series...">
+        </div>
+        <div class="genre-row" id="genre-row">
+            <button type="button" class="genre-chip active" data-genre="all">🔥 All</button>
+            <button type="button" class="genre-chip" data-genre="Billionaire">💎 Billionaire</button>
+            <button type="button" class="genre-chip" data-genre="Romance">❤️ Romance</button>
+            <button type="button" class="genre-chip" data-genre="Thriller">🔪 Thriller</button>
+            <button type="button" class="genre-chip" data-genre="Marathi">🎭 Marathi</button>
+            <button type="button" class="genre-chip" data-genre="AI Originals">✨ My AI Shows</button>
+        </div>
 
-        <!-- VIEW 1: CREATE -->
-        <section id="view-create" class="view-panel active">
-            <!-- Quick Templates -->
+        <!-- Hero Featured Banner -->
+        <div id="hero-banner" class="hero-card"></div>
+
+        <!-- Trending Carousel -->
+        <div class="section-block">
+            <div class="section-head">
+                <h3>🔥 Trending Micro-Dramas</h3>
+                <span class="hint">9:16 Vertical</span>
+            </div>
+            <div id="trending-grid" class="drama-grid"></div>
+        </div>
+
+        <!-- AI Created Series -->
+        <div class="section-block">
+            <div class="section-head">
+                <h3>✨ Your AI Studio Series</h3>
+                <button type="button" class="link-btn" onclick="window.rsSwitchView('studio')">+ Create New</button>
+            </div>
+            <div id="my-series-grid" class="drama-grid"></div>
+        </div>
+    </section>
+
+    <!-- VIEW 2: FOR YOU (Full-Screen 9:16 Vertical Swipe Player) -->
+    <section id="view-player" class="view-panel player-panel">
+        <div id="vertical-feed" class="vertical-feed"></div>
+    </section>
+
+    <!-- VIEW 3: AI STUDIO (Create ReelShort Series & Episodes) -->
+    <section id="view-studio" class="view-panel studio-panel">
+        <header class="rs-header">
+            <div class="rs-brand">
+                <h2 style="font-size:1.15rem; margin:0;">✨ AI Drama Studio</h2>
+            </div>
+            <button type="button" id="studio-scenes-toggle" class="pill-btn">🎞️ Scenes (<span id="scenes-badge">0</span>)</button>
+        </header>
+
+        <!-- Sub-mode: Create vs Scenes -->
+        <div id="studio-create-pane">
+            <!-- Series Target -->
             <div class="card">
                 <div class="card-head">
-                    <h3>⚡ Quick Templates</h3>
-                    <span class="hint">1-tap preset</span>
+                    <h3>1. Target Series</h3>
+                    <span class="hint">Publish episode to</span>
                 </div>
-                <div class="template-row">
-                    <button type="button" class="template-chip" data-template="reel">📱 Reel (9:16)</button>
-                    <button type="button" class="template-chip" data-template="youtube">🎬 YouTube (16:9)</button>
-                    <button type="button" class="template-chip" data-template="product">🛍️ Product Ad</button>
-                    <button type="button" class="template-chip" data-template="marathi">🎙️ Marathi Story</button>
-                    <button type="button" class="template-chip" data-template="realestate">🏠 Real Estate</button>
+                <div class="grid-2">
+                    <select id="studio-series-select"></select>
+                    <input type="text" id="studio-new-series-input" placeholder="Or type new series title...">
                 </div>
             </div>
 
-            <!-- Step 1: Prompt & Media -->
+            <!-- Drama Templates -->
             <div class="card">
                 <div class="card-head">
-                    <h3>1. Describe Your Video</h3>
+                    <h3>⚡ Drama Cliffhanger Templates</h3>
+                    <span class="hint">1-tap preset</span>
+                </div>
+                <div class="genre-row" style="padding:0;">
+                    <button type="button" class="template-chip" data-template="billionaire">💎 Billionaire Twist</button>
+                    <button type="button" class="template-chip" data-template="marathi">🎭 Marathi Drama</button>
+                    <button type="button" class="template-chip" data-template="thriller">🔪 Thriller Hook</button>
+                    <button type="button" class="template-chip" data-template="romance">❤️ Office Romance</button>
+                </div>
+            </div>
+
+            <!-- Prompt & Images -->
+            <div class="card">
+                <div class="card-head">
+                    <h3>2. Episode Script / Prompt</h3>
                     <button type="button" id="add-media-btn" class="pill-btn">📸 Add Images</button>
                     <input type="file" id="file-input" multiple accept="video/*,image/*" style="display:none;">
                 </div>
-                <textarea id="master-prompt-input" rows="4" placeholder="Example:&#10;Scene 1 (5s): Sunset over Pune hills. Aarav says: &quot;Welcome to our new AI studio!&quot;&#10;Scene 2 (5s): Modern workspace with warm lights. Aarav says: &quot;Create videos in one tap.&quot;"></textarea>
-                <div id="attached-media-info" class="hint" style="margin-top:0.5rem; display:none;"></div>
+                <textarea id="master-prompt-input" rows="4" placeholder="Example:&#10;Scene 1 (5s): Rainy Mumbai street outside a luxury hotel. Aarav says coldly: &quot;You fired me yesterday. Today I bought this company.&quot;&#10;Scene 2 (5s): Shocked manager drops his coffee. Priya gasps: &quot;Wait... you are the hidden chairman?!&quot;"></textarea>
+                <div id="attached-media-info" class="hint" style="margin-top:0.4rem; display:none;"></div>
             </div>
 
-            <!-- Step 2: Voice, Ratio & Music -->
+            <!-- Voice & Format -->
             <div class="card">
-                <h3 style="margin-bottom:0.85rem;">2. Voice &amp; Format</h3>
                 <div class="grid-2">
                     <div class="field">
-                        <label>Aspect Ratio</label>
+                        <label>Format</label>
                         <select id="aspect-ratio-select">
-                            <option value="9:16">9:16 Portrait (Reels / Shorts)</option>
-                            <option value="16:9" selected>16:9 Landscape (YouTube)</option>
-                            <option value="1:1">1:1 Square (Instagram)</option>
+                            <option value="9:16" selected>9:16 Vertical (ReelShort)</option>
+                            <option value="16:9">16:9 Landscape</option>
+                            <option value="1:1">1:1 Square</option>
                         </select>
                     </div>
                     <div class="field">
-                        <label>Narrator Voice</label>
+                        <label>Default Voice</label>
                         <div class="inline-row">
                             <select id="global-voice-select" style="flex:1;">
                                 <optgroup label="Indian Maharashtrian Male (Age 20–35)">
@@ -95,154 +142,145 @@
                                     <option value="en-GB-SoniaNeural">Sonia (UK)</option>
                                 </optgroup>
                             </select>
-                            <button type="button" id="ai-voice-test-btn" class="pill-btn" title="Preview voice">🔊 Test</button>
+                            <button type="button" id="ai-voice-test-btn" class="pill-btn">🔊</button>
                         </div>
                     </div>
                 </div>
-                <audio id="ai-voice-audio" controls style="width:100%; height:36px; margin-top:0.75rem; display:none;"></audio>
-
-                <div class="field" style="margin-top:0.85rem;">
-                    <label>Background Music (optional)</label>
-                    <div class="inline-row">
-                        <input type="text" id="ai-music-prompt" placeholder="e.g. upbeat corporate, calm piano...">
-                        <button type="button" id="ai-music-btn" class="pill-btn">🎵 Find</button>
-                    </div>
-                </div>
-                <div id="ai-music-player-container" style="display:none; margin-top:0.65rem;">
-                    <div class="inline-row" style="justify-content:space-between;">
-                        <span id="ai-music-track-info" class="hint" style="color:var(--primary);"></span>
-                        <button type="button" id="ai-music-clear" class="icon-btn" style="padding:2px 8px;">✕</button>
-                    </div>
-                    <audio id="ai-music-audio" controls style="width:100%; height:34px; margin-top:4px;"></audio>
-                </div>
+                <audio id="ai-voice-audio" controls style="width:100%; height:34px; margin-top:0.6rem; display:none;"></audio>
             </div>
 
             <!-- Action Buttons -->
             <div class="action-row">
-                <button type="button" id="prepare-scenes-btn" class="btn-secondary">🎞️ Edit Scenes</button>
-                <button type="button" id="generate-now-btn" class="btn-primary">🎬 Generate Video</button>
+                <button type="button" id="prepare-scenes-btn" class="btn-secondary">🎭 Cast &amp; Scenes</button>
+                <button type="button" id="generate-now-btn" class="btn-primary">🎬 Generate Episode</button>
             </div>
 
             <!-- Progress Card -->
             <div id="progress-section" class="card" style="display:none;">
                 <div class="step-pills">
                     <span id="step-pill-1" class="step-pill active">1. Scenes</span>
-                    <span id="step-pill-2" class="step-pill">2. Voiceover</span>
-                    <span id="step-pill-3" class="step-pill">3. Render MP4</span>
+                    <span id="step-pill-2" class="step-pill">2. Voices</span>
+                    <span id="step-pill-3" class="step-pill">3. Render 9:16</span>
                 </div>
-                <div class="inline-row" style="justify-content:space-between; margin-bottom:0.5rem;">
+                <div class="inline-row" style="justify-content:space-between; margin-bottom:0.45rem;">
                     <span id="status-text" style="font-weight:500;">Preparing...</span>
-                    <span id="percentage" style="color:var(--primary); font-weight:600;">0%</span>
+                    <span id="percentage" style="color:var(--accent); font-weight:700;">0%</span>
                 </div>
                 <div class="progress-track"><div id="progress-bar"></div></div>
-                <button type="button" id="cancel-job-btn" class="btn-danger" style="margin-top:0.85rem;">✕ Cancel</button>
+                <button type="button" id="cancel-job-btn" class="btn-danger" style="margin-top:0.75rem;">✕ Cancel</button>
             </div>
 
             <!-- Result Card -->
             <div id="result-container" class="card" style="display:none; text-align:center;">
-                <h3 style="color:#10b981; margin-bottom:0.75rem;">✅ Video Ready!</h3>
-                <video id="result-video" controls playsinline style="width:100%; max-height:320px; border-radius:12px; background:#000;"></video>
-                <div class="action-row" style="margin-top:0.85rem;">
-                    <a id="download-link" href="#" download class="btn-primary" style="text-decoration:none; text-align:center;">⬇️ Save Video</a>
-                    <button type="button" id="share-result-btn" class="btn-secondary" style="display:none;">📤 Share</button>
+                <h3 style="color:#10b981; margin-bottom:0.6rem;">✅ Episode Published!</h3>
+                <video id="result-video" controls playsinline style="width:100%; max-height:300px; border-radius:12px; background:#000;"></video>
+                <div class="action-row" style="margin-top:0.75rem;">
+                    <button type="button" id="watch-in-feed-btn" class="btn-primary">▶ Watch in ReelShort Player</button>
+                    <a id="download-link" href="#" download class="btn-secondary" style="text-decoration:none; text-align:center;">⬇️ Save</a>
                 </div>
             </div>
-        </section>
+        </div>
 
-        <!-- VIEW 2: SCENES -->
-        <section id="view-scenes" class="view-panel">
-            <!-- Character Voices Cast Panel (shown when characters are detected) -->
+        <!-- Sub-mode: Scenes & Character Cast Editor -->
+        <div id="studio-scenes-pane" style="display:none;">
             <div id="character-voices-card" class="card" style="display:none;">
                 <div class="card-head">
                     <h3>🎭 Character Voices</h3>
-                    <span class="hint">Applies across all scenes</span>
+                    <span class="hint">Applies across episode</span>
                 </div>
-                <div id="character-voices-list" style="display:flex; flex-direction:column; gap:0.6rem;"></div>
+                <div id="character-voices-list" style="display:flex; flex-direction:column; gap:0.55rem;"></div>
             </div>
 
             <div class="card">
                 <div class="card-head">
-                    <h3>🎞️ Timeline Scenes</h3>
+                    <h3>🎞️ Episode Scenes</h3>
                     <div class="inline-row">
-                        <button type="button" id="add-scene-btn" class="pill-btn">+ Add Scene</button>
-                        <button type="button" id="clear-all-scenes-btn" class="pill-btn danger">🗑️ Clear</button>
+                        <button type="button" id="add-scene-btn" class="pill-btn">+ Scene</button>
+                        <button type="button" id="clear-all-scenes-btn" class="pill-btn danger">🗑️</button>
                     </div>
                 </div>
-                <div id="scenes-empty" class="empty-state">
-                    No scenes yet. Go to <strong>Create</strong>, write a prompt (or tap a template), and tap <strong>Edit Scenes</strong> or <strong>Generate Video</strong>.
-                </div>
+                <div id="scenes-empty" class="empty-state">No scenes yet. Write a prompt or pick a template first.</div>
                 <div id="files-list"></div>
-                <button type="button" id="render-scenes-btn" class="btn-primary" style="margin-top:1rem; display:none;">🎬 Render Video</button>
+                <button type="button" id="render-scenes-btn" class="btn-primary" style="margin-top:0.75rem; display:none;">🎬 Render Episode</button>
             </div>
-        </section>
+        </div>
+    </section>
 
-        <!-- VIEW 3: MY VIDEOS -->
-        <section id="view-videos" class="view-panel">
-            <div class="card">
-                <div class="card-head">
-                    <h3>📁 My Videos</h3>
-                    <button type="button" id="refresh-history-btn" class="pill-btn">🔄 Refresh</button>
+    <!-- VIEW 4: PROFILE / MY LIST / COINS -->
+    <section id="view-profile" class="view-panel">
+        <header class="rs-header">
+            <h2 style="font-size:1.15rem; margin:0;">👤 Profile &amp; Wallet</h2>
+            <button type="button" id="theme-toggle" class="icon-btn">🌙</button>
+        </header>
+
+        <div class="card wallet-card">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+                <div>
+                    <div class="hint">Available Coins</div>
+                    <div style="font-size:1.8rem; font-weight:800; color:#fbbf24;">🪙 <span id="profile-coins">120</span></div>
                 </div>
-                <div id="history-list" class="history-grid">
-                    <p class="hint">Loading videos...</p>
-                </div>
+                <button type="button" id="vip-preview-btn" class="vip-btn">👑 VIP Pass</button>
             </div>
-        </section>
+            <div class="action-row" style="margin-top:0.9rem; margin-bottom:0;">
+                <button type="button" id="daily-checkin-btn" class="pill-btn" style="flex:1;">🎁 Daily Check-in (+50)</button>
+                <button type="button" id="watch-ad-btn" class="pill-btn" style="flex:1;">📺 Free Ad (+30)</button>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-head">
+                <h3>🔖 My Saved List</h3>
+            </div>
+            <div id="mylist-grid" class="drama-grid"></div>
+        </div>
+
+        <div class="card">
+            <div class="card-head">
+                <h3>📁 Generated MP4 Files</h3>
+                <button type="button" id="refresh-history-btn" class="pill-btn">🔄</button>
+            </div>
+            <div id="history-list" class="history-grid"></div>
+        </div>
+    </section>
+
+    <!-- Episode List Slide-Up Drawer -->
+    <div id="episode-drawer" class="bottom-sheet" style="display:none;">
+        <div class="sheet-backdrop" onclick="document.getElementById('episode-drawer').style.display='none'"></div>
+        <div class="sheet-body">
+            <div class="card-head">
+                <h3 id="drawer-series-title">Episodes</h3>
+                <button type="button" class="icon-btn" onclick="document.getElementById('episode-drawer').style.display='none'">✕</button>
+            </div>
+            <p id="drawer-series-desc" class="hint" style="margin-bottom:0.85rem;"></p>
+            <div id="drawer-episodes-grid" class="ep-grid"></div>
+        </div>
     </div>
 
     <!-- Settings Drawer -->
     <div id="settings-panel" class="drawer" style="display:none;">
         <div class="card-head" style="margin-bottom:1.25rem;">
-            <h2 style="margin:0; font-size:1.2rem;">⚙️ Settings</h2>
+            <h2 style="margin:0; font-size:1.15rem;">⚙️ Settings</h2>
             <button type="button" id="settings-close" class="icon-btn">✕</button>
         </div>
         <div class="field">
             <label>Video Engine</label>
             <select id="video-engine-select">
-                <option value="cinematic" selected>🎬 Cinematic (Local — Fast &amp; Free)</option>
-                <option value="runwayml">🤖 Runway Gen-3 (Cloud AI)</option>
+                <option value="cinematic" selected>🎬 Cinematic (On-Device)</option>
+                <option value="runwayml">🤖 Runway Gen-3 (Cloud)</option>
             </select>
-        </div>
-        <div class="field" style="margin-top:0.85rem;">
-            <label style="display:flex; align-items:center; gap:0.5rem; cursor:pointer;">
-                <input type="checkbox" id="subtitles-enabled" checked style="width:16px; height:16px; accent-color:var(--primary);">
-                Enable Subtitles (Desktop / Cloud)
-            </label>
-        </div>
-        <div class="grid-2" style="margin-top:0.75rem;">
-            <div class="field">
-                <label>Subtitle Size</label>
-                <select id="subtitle-size">
-                    <option value="18">Small</option>
-                    <option value="24" selected>Medium</option>
-                    <option value="32">Large</option>
-                </select>
-            </div>
-            <div class="field">
-                <label>Subtitle Position</label>
-                <select id="subtitle-position">
-                    <option value="bottom" selected>Bottom</option>
-                    <option value="center">Center</option>
-                    <option value="top">Top</option>
-                </select>
-            </div>
-        </div>
-        <div class="field" style="margin-top:0.85rem;">
-            <label>Music Volume: <span id="music-vol-label">50%</span></label>
-            <input type="range" id="music-volume-slider" min="0" max="100" value="50" step="5"
-                oninput="document.getElementById('music-vol-label').textContent = this.value + '%'">
         </div>
         <div id="mobile-settings-slot" style="margin-top:1.25rem;"></div>
     </div>
 
-    <!-- In-App Toast Container -->
+    <!-- Toast Notifications -->
     <div id="toast-container"></div>
 
-    <!-- Mobile Bottom Navigation -->
-    <nav id="mobile-bottom-nav">
-        <button type="button" class="bottom-nav-btn active" data-view="create">✨<span>Create</span></button>
-        <button type="button" class="bottom-nav-btn" data-view="scenes">🎞️<span>Scenes</span></button>
-        <button type="button" class="bottom-nav-btn" data-view="videos">📁<span>Videos</span></button>
+    <!-- ReelShort Bottom Navigation -->
+    <nav id="rs-bottom-nav">
+        <button type="button" class="bottom-nav-btn active" data-view="home">🏠<span>Home</span></button>
+        <button type="button" class="bottom-nav-btn" data-view="player">▶<span>For You</span></button>
+        <button type="button" class="bottom-nav-btn" data-view="studio">✨<span>AI Studio</span></button>
+        <button type="button" class="bottom-nav-btn" data-view="profile">👤<span>Profile</span></button>
     </nav>
 
     <script src="app.js"></script>
